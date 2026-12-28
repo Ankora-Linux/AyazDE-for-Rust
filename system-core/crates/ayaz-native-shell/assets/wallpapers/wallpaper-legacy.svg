@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b101d"/>
+      <stop offset="55%" stop-color="#141e33"/>
+      <stop offset="100%" stop-color="#1f2c46"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <circle cx="1220" cy="210" r="2.2" fill="#e2e8f0" opacity="0.65"/>
+  <circle cx="310" cy="145" r="1.8" fill="#e2e8f0" opacity="0.55"/>
+  <circle cx="640" cy="180" r="1.4" fill="#cbd5e1" opacity="0.5"/>
+  <circle cx="980" cy="120" r="2.0" fill="#e2e8f0" opacity="0.6"/>
+  <circle cx="1440" cy="160" r="1.5" fill="#cbd5e1" opacity="0.45"/>
+  <circle cx="160" cy="230" r="1.5" fill="#cbd5e1" opacity="0.4"/>
+  <path d="M0 640 L210 510 L420 570 L690 420 L930 530 L1180 390 L1410 505 L1600 440 L1600 900 L0 900 Z" fill="#131b2c"/>
+  <path d="M0 715 L310 590 L580 660 L860 540 L1120 635 L1390 560 L1600 620 L1600 900 L0 900 Z" fill="#0e1422"/>
+  <path d="M0 800 L380 715 L760 770 L1140 700 L1600 755 L1600 900 L0 900 Z" fill="#090d16"/>
+</svg>

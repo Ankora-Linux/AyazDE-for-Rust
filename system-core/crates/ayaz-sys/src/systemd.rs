@@ -10,14 +10,15 @@ pub const CORE_SERVICE_ALLOWLIST: &[&str] = &[
     "NetworkManager.service",
     "lightdm.service",
     "systemd-timesyncd.service",
-    "earlyoom.service",
     "ankora-zram.service",
-    "ankora-mem-tune.service",
-    "ankora-power.service",
-    "cups.socket",
-    "bluetooth.service",
+    "earlyoom.service",
     "tlp.service",
-    "ollama.service",
+    "acpid.service",
+    "ufw.service",
+    "bluetooth.service",
+    "cups.service",
+    "systemd-journald.service",
+    "dbus.service",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -92,7 +93,7 @@ pub fn list_core_services() -> Vec<ServiceEntry> {
                 active_state: "unavailable".to_string(),
                 sub_state: "offline".to_string(),
                 load_state: "unknown".to_string(),
-                description: "Bu ortamda systemd sorgulanamadi".to_string(),
+                description: "Bu ortamda systemd sorgulanamadı".to_string(),
             });
         entries.push(entry);
     }
@@ -110,12 +111,12 @@ pub fn execute_power_action(action: PowerAction) -> SysResult<String> {
     let status = Command::new(program)
         .args(args)
         .status()
-        .map_err(|e| SysError::CommandFailed(format!("{program} calistirilamadi: {e}")))?;
+        .map_err(|e| SysError::CommandFailed(format!("{program} çalıştırılamadı: {e}")))?;
     if status.success() {
-        Ok(format!("{program} komutu basariyla gonderildi"))
+        Ok(format!("{program} komutu gönderildi"))
     } else {
         Err(SysError::CommandFailed(format!(
-            "{program} hata koduyla dondu: {:?}",
+            "{program} hata koduyla döndü: {:?}",
             status.code()
         )))
     }

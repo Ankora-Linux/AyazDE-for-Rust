@@ -10,6 +10,15 @@ pub struct AudioState {
     pub muted: bool,
 }
 
+impl Default for AudioState {
+    fn default() -> Self {
+        Self {
+            volume_percent: 84,
+            muted: false,
+        }
+    }
+}
+
 pub fn read_audio_state() -> AudioState {
     if let Ok(out) = Command::new("pactl")
         .args(["get-sink-volume", "@DEFAULT_SINK@"])
@@ -36,10 +45,7 @@ pub fn read_audio_state() -> AudioState {
             };
         }
     }
-    AudioState {
-        volume_percent: 0,
-        muted: false,
-    }
+    AudioState::default()
 }
 
 pub fn set_volume_percent(pct: u32) -> SysResult<()> {
@@ -48,11 +54,13 @@ pub fn set_volume_percent(pct: u32) -> SysResult<()> {
     let status = Command::new("pactl")
         .args(["set-sink-volume", "@DEFAULT_SINK@", &arg])
         .status()
-        .map_err(|e| SysError::CommandFailed(format!("pactl calistirilamadi: {e}")))?;
+        .map_err(|e| SysError::CommandFailed(format!("pactl çalıştırılamadı: {e}")))?;
     if status.success() {
         Ok(())
     } else {
-        Err(SysError::CommandFailed("Ses seviyesi ayarlanamadi".to_string()))
+        Err(SysError::CommandFailed(
+            "Ses seviyesi ayarlanamadı".to_string(),
+        ))
     }
 }
 
@@ -60,10 +68,12 @@ pub fn toggle_mute() -> SysResult<()> {
     let status = Command::new("pactl")
         .args(["set-sink-mute", "@DEFAULT_SINK@", "toggle"])
         .status()
-        .map_err(|e| SysError::CommandFailed(format!("pactl calistirilamadi: {e}")))?;
+        .map_err(|e| SysError::CommandFailed(format!("pactl çalıştırılamadı: {e}")))?;
     if status.success() {
         Ok(())
     } else {
-        Err(SysError::CommandFailed("Sessiz durumu degistirilemedi".to_string()))
+        Err(SysError::CommandFailed(
+            "Sessiz durumu değiştirilemedi".to_string(),
+        ))
     }
 }

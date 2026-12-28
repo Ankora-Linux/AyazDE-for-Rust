@@ -6,6 +6,49 @@ use std::process::{Command, Stdio};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{SysError, SysResult};
+use crate::security::sanitize_desktop_exec;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum MenuCategory {
+    #[default]
+    Favorites,
+    All,
+    Internet,
+    Office,
+    Media,
+    Dev,
+    Games,
+    System,
+    Settings,
+}
+
+impl MenuCategory {
+    pub const ALL: [Self; 9] = [
+        Self::Favorites,
+        Self::All,
+        Self::Internet,
+        Self::Office,
+        Self::Media,
+        Self::Dev,
+        Self::Games,
+        Self::System,
+        Self::Settings,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Favorites => "Sık Kullanılanlar",
+            Self::All => "Tüm Uygulamalar",
+            Self::Internet => "İnternet",
+            Self::Office => "Ofis",
+            Self::Media => "Çoklu Ortam",
+            Self::Dev => "Geliştirme",
+            Self::Games => "Oyun",
+            Self::System => "Sistem",
+            Self::Settings => "Ayarlar",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct DesktopApp {
@@ -16,6 +59,81 @@ pub struct DesktopApp {
     pub icon: String,
     pub categories: Vec<String>,
     pub terminal: bool,
+}
+
+impl DesktopApp {
+    pub fn menu_category(&self) -> MenuCategory {
+        let hay = format!(
+            "{} {} {}",
+            self.id.to_lowercase(),
+            self.name.to_lowercase(),
+            self.categories.join(" ").to_lowercase()
+        );
+        if hay.contains("game")
+            || hay.contains("steam")
+            || hay.contains("lutris")
+            || hay.contains("wine")
+            || hay.contains("supertux")
+        {
+            MenuCategory::Games
+        } else if hay.contains("network")
+            || hay.contains("webbrowser")
+            || hay.contains("firefox")
+            || hay.contains("brave")
+            || hay.contains("chromium")
+            || hay.contains("telegram")
+            || hay.contains("discord")
+        {
+            MenuCategory::Internet
+        } else if hay.contains("development")
+            || hay.contains("ide")
+            || hay.contains("code")
+            || hay.contains("geany")
+        {
+            MenuCategory::Dev
+        } else if hay.contains("office")
+            || hay.contains("libreoffice")
+            || hay.contains("onlyoffice")
+            || hay.contains("calc")
+            || hay.contains("writer")
+        {
+            MenuCategory::Office
+        } else if hay.contains("audio")
+            || hay.contains("video")
+            || hay.contains("graphics")
+            || hay.contains("vlc")
+            || hay.contains("gimp")
+            || hay.contains("inkscape")
+            || hay.contains("obs")
+        {
+            MenuCategory::Media
+        } else if hay.contains("settings") || hay.contains("preferences") {
+            MenuCategory::Settings
+        } else {
+            MenuCategory::System
+        }
+    }
+}
+
+pub fn launcher_norm(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        let mapped = match ch {
+            'Ğ' | 'ğ' => Some('g'),
+            'Ü' | 'ü' => Some('u'),
+            'Ş' | 'ş' => Some('s'),
+            'Ö' | 'ö' => Some('o'),
+            'Ç' | 'ç' => Some('c'),
+            'İ' | 'I' | 'ı' => Some('i'),
+            'Â' | 'â' => Some('a'),
+            ' ' | '-' | '_' | '.' | '(' | ')' | '/' | ',' | ':' => None,
+            other => Some(other.to_ascii_lowercase()),
+        };
+        if let Some(c) = mapped {
+            out.push(c);
+        }
+    }
+    out
 }
 
 pub fn parse_desktop_file(id: &str, content: &str) -> Option<DesktopApp> {
@@ -52,16 +170,17 @@ pub fn parse_desktop_file(id: &str, content: &str) -> Option<DesktopApp> {
         match key {
             "Type" => app_type = val.to_string(),
             "Name" => name = Some(val.to_string()),
-            "Name[tr]" => name_tr = Some(val.to_string()),
+            "Name[tr]" | "Name[tr_TR]" => name_tr = Some(val.to_string()),
             "Comment" => comment = val.to_string(),
-            "Comment[tr]" => comment_tr = Some(val.to_string()),
+            "Comment[tr]" | "Comment[tr_TR]" => comment_tr = Some(val.to_string()),
             "Exec" => exec = Some(val.to_string()),
             "Icon" => icon = val.to_string(),
             "Categories" => {
                 categories = val
                     .split(';')
-                    .filter(|s| !s.trim().is_empty())
-                    .map(|s| s.trim().to_string())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
                     .collect();
             }
             "Terminal" => terminal = val.eq_ignore_ascii_case("true"),
@@ -91,53 +210,7 @@ pub fn parse_desktop_file(id: &str, content: &str) -> Option<DesktopApp> {
 }
 
 pub fn strip_exec_field_codes(exec: &str) -> Vec<String> {
-    let mut tokens = Vec::new();
-    let mut current = String::new();
-    let mut quote: Option<char> = None;
-    let mut escape = false;
-
-    for ch in exec.chars() {
-        if escape {
-            current.push(ch);
-            escape = false;
-            continue;
-        }
-        if ch == '\\' && quote != Some('\'') {
-            escape = true;
-            continue;
-        }
-        if let Some(q) = quote {
-            if ch == q {
-                quote = None;
-            } else {
-                current.push(ch);
-            }
-            continue;
-        }
-        match ch {
-            '"' | '\'' => quote = Some(ch),
-            c if c.is_whitespace() => {
-                if !current.is_empty() {
-                    tokens.push(std::mem::take(&mut current));
-                }
-            }
-            _ => current.push(ch),
-        }
-    }
-    if !current.is_empty() {
-        tokens.push(current);
-    }
-
-    tokens
-        .into_iter()
-        .filter(|tok| {
-            !matches!(
-                tok.as_str(),
-                "%f" | "%F" | "%u" | "%U" | "%i" | "%c" | "%k" | "%d" | "%D" | "%n" | "%N" | "%v"
-                    | "%m"
-            )
-        })
-        .collect()
+    sanitize_desktop_exec(exec).unwrap_or_default()
 }
 
 pub fn scan_xdg_applications() -> Vec<DesktopApp> {
@@ -169,14 +242,34 @@ pub fn scan_xdg_applications() -> Vec<DesktopApp> {
     map.into_values().collect()
 }
 
-pub fn launch_app_detached(exec: &str) -> SysResult<()> {
-    let argv = strip_exec_field_codes(exec);
-    let Some((program, args)) = argv.split_first() else {
-        return Err(SysError::InvalidInput("Uygulama komutu bos".to_string()));
-    };
-    if program.contains('\0') {
-        return Err(SysError::InvalidInput("Gecersiz program adi".to_string()));
+pub fn scan_desktop_shortcuts() -> Vec<String> {
+    let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+    let candidates = [
+        dirs::desktop_dir().unwrap_or_else(|| home.join("Desktop")),
+        home.join("Masaüstü"),
+    ];
+    let mut names = Vec::new();
+    for dir in candidates {
+        let Ok(entries) = fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !name.starts_with('.') && !names.contains(&name) {
+                names.push(name);
+            }
+        }
     }
+    names.sort_by_key(|a| a.to_lowercase());
+    names.truncate(12);
+    names
+}
+
+pub fn launch_app_detached(exec: &str) -> SysResult<()> {
+    let argv = sanitize_desktop_exec(exec)?;
+    let Some((program, args)) = argv.split_first() else {
+        return Err(SysError::InvalidInput("Uygulama komutu boş".to_string()));
+    };
     let mut cmd = Command::new(program);
     cmd.args(args)
         .stdin(Stdio::null())
@@ -185,5 +278,5 @@ pub fn launch_app_detached(exec: &str) -> SysResult<()> {
         .env_remove("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS");
     cmd.spawn()
         .map(|_| ())
-        .map_err(|e| SysError::CommandFailed(format!("{program} baslatilamadi: {e}")))
+        .map_err(|e| SysError::CommandFailed(format!("{program} başlatılamadı: {e}")))
 }

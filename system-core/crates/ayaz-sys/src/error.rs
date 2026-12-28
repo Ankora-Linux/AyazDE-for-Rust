@@ -15,10 +15,10 @@ pub enum SysError {
 impl fmt::Display for SysError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidInput(msg) => write!(f, "Gecersiz girdi: {msg}"),
+            Self::InvalidInput(msg) => write!(f, "Geçersiz girdi: {msg}"),
             Self::PermissionDenied(msg) => write!(f, "Yetki reddedildi: {msg}"),
-            Self::Io(err) => write!(f, "Giris/cikis hatasi: {err}"),
-            Self::CommandFailed(msg) => write!(f, "Komut basarisiz: {msg}"),
+            Self::Io(err) => write!(f, "Giriş/çıkış hatası: {err}"),
+            Self::CommandFailed(msg) => write!(f, "Komut başarısız: {msg}"),
             Self::NotSupported(msg) => write!(f, "Desteklenmiyor: {msg}"),
         }
     }

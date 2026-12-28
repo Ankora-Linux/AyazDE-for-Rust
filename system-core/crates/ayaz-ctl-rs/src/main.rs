@@ -2,12 +2,38 @@ use std::process::ExitCode;
 
 use ayaz_sys::ai::run_system_doctor;
 use ayaz_sys::apps::scan_xdg_applications;
+use ayaz_sys::config::FaceId;
 use ayaz_sys::display::list_displays;
+use ayaz_sys::ecosystem::{gaming_hub_status, list_webapps, phone_connect_status};
 use ayaz_sys::memory::{collect_process_memory, trim_process_heap};
+use ayaz_sys::network::{read_bluetooth_state, read_network_state};
+use ayaz_sys::power::read_power_status;
 use ayaz_sys::storage::list_storage_devices;
 use ayaz_sys::systemd::list_core_services;
-use ayaz_sys::telemetry::collect_telemetry;
+use ayaz_sys::telemetry::{collect_telemetry, list_processes};
+use ayaz_sys::updater::check_updates;
 use ayaz_sys::wm::list_x11_windows;
+use serde::Serialize;
+
+#[derive(Serialize)]
+struct EcosystemSummary {
+    phone: ayaz_sys::ecosystem::PhoneConnectStatus,
+    gaming: ayaz_sys::ecosystem::GamingHubStatus,
+    webapps: Vec<ayaz_sys::ecosystem::WebAppEntry>,
+}
+
+#[derive(Serialize)]
+struct NetworkSummary {
+    network: ayaz_sys::network::NetworkState,
+    bluetooth: ayaz_sys::network::BluetoothState,
+}
+
+#[derive(Serialize)]
+struct FaceInfo {
+    code: &'static str,
+    label: &'static str,
+    subtitle: &'static str,
+}
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -20,155 +46,193 @@ fn main() -> ExitCode {
 
     match cmd {
         "telemetry" => {
-            let t = collect_telemetry();
+            let data = collect_telemetry();
             if json_mode {
-                print_json(&t);
+                print_json(&data);
             } else {
                 println!(
-                    "{} | {} | {} | RAM {}/{} MB | RSS {:.1} MB | Cekirdek {}",
-                    t.os_name,
-                    t.kernel_version,
-                    t.init_system,
-                    t.mem_used_mb,
-                    t.mem_total_mb,
-                    t.self_rss_mb,
-                    t.cpu_cores
+                    "{} ({}) | RAM: {}/{} MB | Kabuk RSS: {:.1} MB | Çekirdek: {}",
+                    data.os_name,
+                    data.init_system,
+                    data.mem_used_mb,
+                    data.mem_total_mb,
+                    data.self_rss_mb,
+                    data.kernel_version
                 );
             }
-            ExitCode::SUCCESS
         }
         "services" => {
-            let list = list_core_services();
+            let data = list_core_services();
             if json_mode {
-                print_json(&list);
+                print_json(&data);
             } else {
-                for s in list {
+                for s in data {
                     println!("{:<28} {:<12} {}", s.unit, s.active_state, s.sub_state);
                 }
             }
-            ExitCode::SUCCESS
+        }
+        "processes" => {
+            let data = list_processes(25);
+            if json_mode {
+                print_json(&data);
+            } else {
+                for p in data {
+                    println!("{:<8} {:<24} {:.1} MB", p.pid, p.name, p.rss_kb as f32 / 1024.0);
+                }
+            }
         }
         "displays" => {
-            let list = list_displays();
+            let data = list_displays();
             if json_mode {
-                print_json(&list);
-            } else if list.is_empty() {
-                println!("Bagli ekran bilgisi alinamadi");
+                print_json(&data);
             } else {
-                for d in list {
-                    println!(
-                        "{:<12} connected={} primary={} mode={}",
-                        d.name,
-                        d.connected,
-                        d.primary,
-                        d.current_mode.unwrap_or_else(|| "-".to_string())
-                    );
+                for d in data {
+                    println!("{:<12} connected={} mode={:?}", d.name, d.connected, d.current_mode);
                 }
             }
-            ExitCode::SUCCESS
         }
         "storage" => {
-            let list = list_storage_devices();
+            let data = list_storage_devices();
             if json_mode {
-                print_json(&list);
-            } else if list.is_empty() {
-                println!("Depolama aygiti listelenemedi");
+                print_json(&data);
             } else {
-                for b in list {
-                    println!(
-                        "{:<12} {:<8} {:<8} {}",
-                        b.dev_path,
-                        b.size,
-                        b.drive_kind,
-                        b.mountpoint.unwrap_or_else(|| "-".to_string())
-                    );
+                for d in data {
+                    println!("{:<14} {:<8} {:<8} {:?}", d.dev_path, d.size, d.drive_kind, d.mountpoint);
                 }
             }
-            ExitCode::SUCCESS
+        }
+        "power" => {
+            let data = read_power_status();
+            if json_mode {
+                print_json(&data);
+            } else {
+                println!(
+                    "Pil: {:?} | Durum: {} | Parlaklık: %{} | Profil: {}",
+                    data.battery_percent,
+                    data.battery_state,
+                    data.brightness_percent,
+                    data.profile.label()
+                );
+            }
+        }
+        "network" => {
+            let data = NetworkSummary {
+                network: read_network_state(),
+                bluetooth: read_bluetooth_state(),
+            };
+            if json_mode {
+                print_json(&data);
+            } else {
+                println!(
+                    "Ağ: {} ({}) | Bluetooth: {}",
+                    data.network.connection_kind,
+                    data.network.ssid_or_device,
+                    if data.bluetooth.powered { "açık" } else { "kapalı" }
+                );
+            }
+        }
+        "updates" => {
+            let data = check_updates();
+            if json_mode {
+                print_json(&data);
+            } else {
+                println!("Sürüm: {} | {}", data.system_version, data.note);
+            }
+        }
+        "ecosystem" => {
+            let data = EcosystemSummary {
+                phone: phone_connect_status(),
+                gaming: gaming_hub_status(),
+                webapps: list_webapps(),
+            };
+            if json_mode {
+                print_json(&data);
+            } else {
+                println!(
+                    "KDE Connect: {} | Wine: {} | Steam: {} | WebApp: {}",
+                    data.phone.installed,
+                    data.gaming.wine,
+                    data.gaming.steam,
+                    data.webapps.len()
+                );
+            }
+        }
+        "faces" => {
+            let data: Vec<FaceInfo> = FaceId::ALL
+                .iter()
+                .map(|f| FaceInfo {
+                    code: f.code(),
+                    label: f.label(),
+                    subtitle: f.subtitle(),
+                })
+                .collect();
+            if json_mode {
+                print_json(&data);
+            } else {
+                for f in data {
+                    println!("{:<10} {:<12} {}", f.code, f.label, f.subtitle);
+                }
+            }
         }
         "windows" => {
-            let list = list_x11_windows();
+            let data = list_x11_windows();
             if json_mode {
-                print_json(&list);
+                print_json(&data);
             } else {
-                for w in list {
-                    println!("{} {:<24} {}", w.id, w.wm_class, w.title);
+                for w in data {
+                    println!("{} [{}] {}", w.id, w.desktop, w.title);
                 }
             }
-            ExitCode::SUCCESS
         }
         "apps" => {
-            let list = scan_xdg_applications();
+            let data = scan_xdg_applications();
             if json_mode {
-                print_json(&list);
+                print_json(&data);
             } else {
-                println!("Toplam {} uygulama bulundu", list.len());
-                for app in list.iter().take(40) {
-                    println!("{} ({})", app.name, app.id);
+                for a in data {
+                    println!("{:<28} {}", a.id, a.name);
                 }
             }
-            ExitCode::SUCCESS
         }
         "doctor" => {
-            let report = run_system_doctor();
+            let data = run_system_doctor();
             if json_mode {
-                print_json(&report);
+                print_json(&data);
             } else {
-                println!(
-                    "Init: {} | RSS: {:.1} MB",
-                    report.init_system, report.self_rss_mb
-                );
-                for c in report.checks {
-                    let badge = if c.ok { "OK" } else { "UYARI" };
-                    println!("[{badge}] {}: {}", c.name, c.detail);
+                for c in data.checks {
+                    println!("[{}] {} : {}", if c.ok { "OK" } else { "UYARI" }, c.name, c.detail);
                 }
             }
-            ExitCode::SUCCESS
         }
         "memory-trim" => {
+            let before = collect_process_memory();
             let trimmed = trim_process_heap();
-            let info = collect_process_memory();
-            if json_mode {
-                print_json(&serde_json::json!({
-                    "trimmed": trimmed,
-                    "memory": info,
-                }));
-            } else {
-                println!(
-                    "malloc_trim={trimmed} | VmRSS={} KB | VmHWM={} KB | ZRAM={}/{} KB",
-                    info.vm_rss_kb, info.vm_hwm_kb, info.zram_used_kb, info.zram_total_kb
-                );
-            }
-            ExitCode::SUCCESS
+            let after = collect_process_memory();
+            println!(
+                "trimmed={} before_rss_kb={} after_rss_kb={}",
+                trimmed, before.vm_rss_kb, after.vm_rss_kb
+            );
         }
         "verify-session" => {
-            let t = collect_telemetry();
-            let report = run_system_doctor();
-            let payload = serde_json::json!({
-                "init_system": t.init_system,
-                "self_rss_mb": t.self_rss_mb,
-                "checks": report.checks,
-            });
-            print_json(&payload);
-            ExitCode::SUCCESS
-        }
-        "help" | "-h" | "--help" => {
-            println!("Kullanim: ayaz-sys-ctl <alt-komut> [--json]");
+            let doc = run_system_doctor();
+            let mem = collect_process_memory();
             println!(
-                "Alt komutlar: telemetry, services, displays, storage, windows, apps, doctor, memory-trim, verify-session"
+                "SESSION_VERIFY init={} checks={} rss_kb={}",
+                doc.init_system,
+                doc.checks.len(),
+                mem.vm_rss_kb
             );
-            ExitCode::SUCCESS
         }
-        other => {
-            eprintln!("Bilinmeyen alt komut: {other}");
-            ExitCode::from(2)
+        _ => {
+            println!("Kullanim: ayaz-sys-ctl <telemetry|services|processes|displays|storage|power|network|updates|ecosystem|faces|windows|apps|doctor|memory-trim|verify-session> [--json]");
         }
     }
+    ExitCode::SUCCESS
 }
 
 fn print_json<T: serde::Serialize>(val: &T) {
     match serde_json::to_string_pretty(val) {
         Ok(s) => println!("{s}"),
-        Err(e) => eprintln!("JSON hatasi: {e}"),
+        Err(e) => eprintln!("JSON hatası: {e}"),
     }
 }

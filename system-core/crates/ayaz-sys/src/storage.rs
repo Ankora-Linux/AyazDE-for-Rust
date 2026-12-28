@@ -46,7 +46,7 @@ pub fn classify_drive_kind(
 
 pub fn parse_lsblk_json(raw: &str) -> SysResult<Vec<BlockDevice>> {
     let root: Value = serde_json::from_str(raw)
-        .map_err(|e| SysError::CommandFailed(format!("lsblk JSON ayristirilamadi: {e}")))?;
+        .map_err(|e| SysError::CommandFailed(format!("lsblk JSON ayrıştırılamadı: {e}")))?;
     let mut devices = Vec::new();
     if let Some(arr) = root.get("blockdevices").and_then(Value::as_array) {
         for item in arr {
@@ -155,13 +155,13 @@ fn run_udisksctl(args: &[&str]) -> SysResult<()> {
     let out = Command::new("udisksctl")
         .args(args)
         .output()
-        .map_err(|e| SysError::CommandFailed(format!("udisksctl calistirilamadi: {e}")))?;
+        .map_err(|e| SysError::CommandFailed(format!("udisksctl çalıştırılamadı: {e}")))?;
     if out.status.success() {
         Ok(())
     } else {
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
         Err(SysError::CommandFailed(if stderr.is_empty() {
-            "udisksctl islemi reddetti".to_string()
+            "udisksctl işlemi reddetti".to_string()
         } else {
             stderr
         }))

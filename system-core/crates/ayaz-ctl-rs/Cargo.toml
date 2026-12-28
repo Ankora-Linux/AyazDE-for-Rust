@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Pure-Rust system control CLI for AyazDE"
+description = "Pure-Rust CLI control tool for Ankora Linux AyazDE"
 
 [[bin]]
 name = "ayaz-sys-ctl"
@@ -12,5 +12,5 @@ path = "src/main.rs"
 
 [dependencies]
 ayaz-sys = { path = "../ayaz-sys" }
-serde = "1.0"
+serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

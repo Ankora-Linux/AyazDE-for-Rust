@@ -4,7 +4,10 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
+use crate::error::{SysError, SysResult};
 use crate::memory::{read_self_rss_kb, read_zram_stats};
+use crate::power::read_sysfs_power;
+use crate::security::validate_kill_pid;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SystemTelemetry {
@@ -28,6 +31,14 @@ pub struct SystemTelemetry {
     pub disk_total_gb: f32,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ProcessEntry {
+    pub pid: u32,
+    pub name: String,
+    pub rss_kb: u64,
+    pub state: String,
+}
+
 pub fn is_systemd_active() -> bool {
     Path::new("/run/systemd/system").is_dir()
 }
@@ -38,7 +49,7 @@ pub fn collect_telemetry() -> SystemTelemetry {
     let init_system = if is_systemd_active() {
         "systemd".to_string()
     } else if cfg!(target_os = "linux") {
-        "Linux (systemd yok)".to_string()
+        "SysVinit / Diğer".to_string()
     } else {
         std::env::consts::OS.to_string()
     };
@@ -66,7 +77,7 @@ pub fn collect_telemetry() -> SystemTelemetry {
         .ok()
         .and_then(|s| s.split_whitespace().next()?.parse::<f32>().ok())
         .unwrap_or(0.0);
-    let (battery_percent, ac_online) = read_power_summary();
+    let (_, battery_percent, _, ac_online) = read_sysfs_power();
     let (disk_used_gb, disk_total_gb) = read_root_disk_usage();
 
     SystemTelemetry {
@@ -88,6 +99,61 @@ pub fn collect_telemetry() -> SystemTelemetry {
         ac_online,
         disk_used_gb,
         disk_total_gb,
+    }
+}
+
+pub fn list_processes(limit: usize) -> Vec<ProcessEntry> {
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    let mut list = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Ok(pid) = name.parse::<u32>() else {
+            continue;
+        };
+        let Ok(status) = fs::read_to_string(entry.path().join("status")) else {
+            continue;
+        };
+        let mut proc_name = String::new();
+        let mut rss_kb = 0u64;
+        let mut state = String::new();
+        for line in status.lines() {
+            if let Some(v) = line.strip_prefix("Name:") {
+                proc_name = v.trim().to_string();
+            } else if let Some(v) = line.strip_prefix("VmRSS:") {
+                rss_kb = first_u64(v);
+            } else if let Some(v) = line.strip_prefix("State:") {
+                state = v.trim().to_string();
+            }
+        }
+        if !proc_name.is_empty() {
+            list.push(ProcessEntry {
+                pid,
+                name: proc_name,
+                rss_kb,
+                state,
+            });
+        }
+    }
+    list.sort_by(|a, b| b.rss_kb.cmp(&a.rss_kb).then_with(|| a.pid.cmp(&b.pid)));
+    list.truncate(limit.max(1));
+    list
+}
+
+pub fn kill_process(pid: u32) -> SysResult<()> {
+    let safe_pid = validate_kill_pid(pid)?;
+    let pid_arg = safe_pid.to_string();
+    let status = Command::new("kill")
+        .args(["-TERM", &pid_arg])
+        .status()
+        .map_err(|e| SysError::CommandFailed(format!("kill çalıştırılamadı: {e}")))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(SysError::CommandFailed(format!(
+            "Süreç ({safe_pid}) sonlandırılamadı"
+        )))
     }
 }
 
@@ -135,41 +201,6 @@ fn read_meminfo() -> (u64, u64, u64, u64) {
         return (0, 0, 0, 0);
     };
     parse_meminfo(&raw)
-}
-
-fn read_power_summary() -> (Option<u8>, bool) {
-    let Ok(entries) = fs::read_dir("/sys/class/power_supply") else {
-        return (None, true);
-    };
-    let mut battery = None;
-    let mut ac_online = false;
-    let mut saw_ac = false;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let kind = fs::read_to_string(path.join("type")).unwrap_or_default();
-        match kind.trim() {
-            "Battery" => {
-                if battery.is_none() {
-                    if let Ok(cap) = fs::read_to_string(path.join("capacity")) {
-                        battery = cap.trim().parse::<u8>().ok().map(|v| v.min(100));
-                    }
-                }
-            }
-            "Mains" => {
-                saw_ac = true;
-                if let Ok(online) = fs::read_to_string(path.join("online")) {
-                    if online.trim() == "1" {
-                        ac_online = true;
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    if !saw_ac {
-        ac_online = true;
-    }
-    (battery, ac_online)
 }
 
 fn read_root_disk_usage() -> (f32, f32) {

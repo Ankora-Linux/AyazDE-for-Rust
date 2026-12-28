@@ -3,8 +3,8 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
-use crate::apps::strip_exec_field_codes;
 use crate::error::{SysError, SysResult};
+use crate::security::sanitize_desktop_exec;
 
 pub const MAX_OUTPUT_BYTES: usize = 128 * 1024;
 
@@ -20,15 +20,11 @@ pub struct CommandOutput {
 pub fn run_command_in_dir(cwd: &Path, raw_cmd: &str) -> SysResult<CommandOutput> {
     let trimmed = raw_cmd.trim();
     if trimmed.is_empty() {
-        return Err(SysError::InvalidInput("Bos komut calistirilamaz".to_string()));
+        return Err(SysError::InvalidInput("Boş komut çalıştırılamaz".to_string()));
     }
-    if trimmed.contains('\0') {
-        return Err(SysError::InvalidInput("Komut NUL bayti iceremez".to_string()));
-    }
-
-    let argv = strip_exec_field_codes(trimmed);
+    let argv = sanitize_desktop_exec(trimmed)?;
     let Some((program, args)) = argv.split_first() else {
-        return Err(SysError::InvalidInput("Komut ayristirilamadi".to_string()));
+        return Err(SysError::InvalidInput("Komut ayrıştırılamadı".to_string()));
     };
 
     if program == "cd" {
@@ -44,7 +40,7 @@ pub fn run_command_in_dir(cwd: &Path, raw_cmd: &str) -> SysResult<CommandOutput>
         };
         let canonical = resolved
             .canonicalize()
-            .map_err(|e| SysError::InvalidInput(format!("Dizin bulunamadi: {e}")))?;
+            .map_err(|e| SysError::InvalidInput(format!("Dizin bulunamadı: {e}")))?;
         return Ok(CommandOutput {
             exit_code: 0,
             stdout: canonical.to_string_lossy().to_string(),
@@ -58,7 +54,7 @@ pub fn run_command_in_dir(cwd: &Path, raw_cmd: &str) -> SysResult<CommandOutput>
         .args(args)
         .current_dir(cwd)
         .output()
-        .map_err(|e| SysError::CommandFailed(format!("{program} calistirilamadi: {e}")))?;
+        .map_err(|e| SysError::CommandFailed(format!("{program} çalıştırılamadı: {e}")))?;
 
     let (stdout, out_trunc) = truncate_utf8(&output.stdout, MAX_OUTPUT_BYTES);
     let (stderr, err_trunc) = truncate_utf8(&output.stderr, MAX_OUTPUT_BYTES);

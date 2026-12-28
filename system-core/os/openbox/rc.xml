@@ -60,15 +60,31 @@
         <command>ayaz-de-native --app settings</command>
       </action>
     </keybind>
+    <keybind key="W-l">
+      <action name="Execute">
+        <command>ayaz-de-native --desktop --open-lock</command>
+      </action>
+    </keybind>
+    <keybind key="Print">
+      <action name="Execute">
+        <command>ayaz-de-native --app screenshot</command>
+      </action>
+    </keybind>
     <keybind key="C-S-Escape">
       <action name="Execute">
-        <command>ayaz-de-native --app monitor</command>
+        <command>ayaz-de-native --app taskmgr</command>
       </action>
     </keybind>
   </keyboard>
 
   <applications>
-    <application title="Ayaz · Ankora*" type="normal">
+    <application title="AyazDE Masaüstü*" type="normal">
+      <focus>yes</focus>
+      <decor>no</decor>
+      <maximized>yes</maximized>
+      <skip_taskbar>yes</skip_taskbar>
+    </application>
+    <application title="Ayaz · *" type="normal">
       <focus>yes</focus>
       <decor>yes</decor>
     </application>

@@ -2,6 +2,7 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
+use crate::config::FaceId;
 use crate::error::{SysError, SysResult};
 use crate::security::validate_x11_window_id;
 
@@ -16,6 +17,12 @@ pub enum ShelfEdge {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct StrutPartial(pub [u32; 12]);
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FaceMargins {
+    pub top: u32,
+    pub bottom: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct NativeWindow {
     pub id: String,
@@ -23,6 +30,27 @@ pub struct NativeWindow {
     pub pid: u32,
     pub wm_class: String,
     pub title: String,
+}
+
+pub fn face_margins(face: FaceId, panel_top: bool, taskbar_height: u16) -> FaceMargins {
+    let tb = u32::from(taskbar_height.clamp(36, 60));
+    match face {
+        FaceId::Arduvaz => {
+            let m = (tb + 16).max(58);
+            if panel_top {
+                FaceMargins { top: m, bottom: 0 }
+            } else {
+                FaceMargins { top: 0, bottom: m }
+            }
+        }
+        FaceId::Bakir => FaceMargins { top: 0, bottom: 58 },
+        FaceId::Bostan => FaceMargins {
+            top: 28,
+            bottom: 76,
+        },
+        FaceId::Civata => FaceMargins { top: 48, bottom: 8 },
+        FaceId::Legacy => FaceMargins { top: 0, bottom: tb },
+    }
 }
 
 pub fn compute_strut_partial(
@@ -97,11 +125,13 @@ pub fn activate_window(id: &str) -> SysResult<()> {
     let status = Command::new("wmctrl")
         .args(["-ia", id])
         .status()
-        .map_err(|e| SysError::CommandFailed(format!("wmctrl calistirilamadi: {e}")))?;
+        .map_err(|e| SysError::CommandFailed(format!("wmctrl çalıştırılamadı: {e}")))?;
     if status.success() {
         Ok(())
     } else {
-        Err(SysError::CommandFailed("Pencere one getirilemedi".to_string()))
+        Err(SysError::CommandFailed(
+            "Pencere öne getirilemedi".to_string(),
+        ))
     }
 }
 
@@ -110,11 +140,41 @@ pub fn close_window(id: &str) -> SysResult<()> {
     let status = Command::new("wmctrl")
         .args(["-ic", id])
         .status()
-        .map_err(|e| SysError::CommandFailed(format!("wmctrl calistirilamadi: {e}")))?;
+        .map_err(|e| SysError::CommandFailed(format!("wmctrl çalıştırılamadı: {e}")))?;
     if status.success() {
         Ok(())
     } else {
-        Err(SysError::CommandFailed("Pencere kapatilamadi".to_string()))
+        Err(SysError::CommandFailed("Pencere kapatılamadı".to_string()))
+    }
+}
+
+pub fn set_workspace(ws_1based: u8) -> SysResult<()> {
+    let idx = ws_1based.clamp(1, 4).saturating_sub(1).to_string();
+    let status = Command::new("wmctrl")
+        .args(["-s", &idx])
+        .status()
+        .map_err(|e| SysError::CommandFailed(format!("wmctrl çalıştırılamadı: {e}")))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(SysError::CommandFailed(
+            "Çalışma alanı değiştirilemedi".to_string(),
+        ))
+    }
+}
+
+pub fn show_desktop(enable: bool) -> SysResult<()> {
+    let arg = if enable { "on" } else { "off" };
+    let status = Command::new("wmctrl")
+        .args(["-k", arg])
+        .status()
+        .map_err(|e| SysError::CommandFailed(format!("wmctrl çalıştırılamadı: {e}")))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(SysError::CommandFailed(
+            "Masaüstü görünümü değiştirilemedi".to_string(),
+        ))
     }
 }
 
@@ -126,17 +186,27 @@ pub fn snap_window(id: &str, mode: &str) -> SysResult<()> {
         "left" | "right" => "add,maximized_vert",
         _ => {
             return Err(SysError::InvalidInput(
-                "Desteklenmeyen pencere yerlestirme modu".to_string(),
+                "Desteklenmeyen pencere yerleştirme modu".to_string(),
             ));
         }
     };
     let status = Command::new("wmctrl")
         .args(["-ir", id, "-b", arg])
         .status()
-        .map_err(|e| SysError::CommandFailed(format!("wmctrl calistirilamadi: {e}")))?;
+        .map_err(|e| SysError::CommandFailed(format!("wmctrl çalıştırılamadı: {e}")))?;
     if status.success() {
         Ok(())
     } else {
-        Err(SysError::CommandFailed("Pencere yerlestirilemedi".to_string()))
+        Err(SysError::CommandFailed(
+            "Pencere yerleştirilemedi".to_string(),
+        ))
     }
+}
+
+pub fn is_compositor_running() -> bool {
+    Command::new("pgrep")
+        .args(["-x", "picom"])
+        .output()
+        .ok()
+        .is_some_and(|o| o.status.success())
 }

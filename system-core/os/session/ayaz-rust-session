@@ -1,6 +1,6 @@
 #!/bin/sh
-# AyazDE for Rust oturum baslatici (Debian 13 + systemd + Openbox)
-# WebKitGTK, Node.js veya Tauri ortam degiskeni gerektirmez.
+# AyazDE for Rust oturum başlatıcı (Debian 13 + systemd + Openbox)
+# WebKitGTK, Node.js veya Tauri ortam değişkeni gerektirmez.
 
 if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
     XDG_RUNTIME_DIR="/run/user/$(id -u)"
@@ -29,8 +29,8 @@ fi
 export ICED_BACKEND="${ICED_BACKEND:-tiny-skia}"
 
 if [ -x /usr/bin/ayaz-de-native ]; then
-    exec /usr/bin/ayaz-de-native "$@"
+    exec /usr/bin/ayaz-de-native --desktop --assets-dir /usr/share/ayaz-rust/assets "$@"
 fi
 
-echo "ayaz-de-native ikili dosyasi bulunamadi" >&2
+echo "ayaz-de-native ikili dosyası bulunamadı" >&2
 exit 1

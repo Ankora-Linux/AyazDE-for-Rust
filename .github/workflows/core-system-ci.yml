@@ -34,6 +34,31 @@ jobs:
             libxcursor-dev libxi-dev libxrandr-dev libfontconfig1-dev \
             xvfb openbox x11-utils wmctrl imagemagick shellcheck dpkg-dev libxml2-utils
 
+      - name: Orijinal Ankora Duvar Kagitlari ve PNG Logolarini Hazirla
+        run: |
+          mkdir -p system-core/assets/runtime/wallpapers
+          TMP_ANK="$(mktemp -d)"
+          git init "$TMP_ANK"
+          git -C "$TMP_ANK" remote add origin https://github.com/Ankora-Linux/Ankora.git
+          git -C "$TMP_ANK" config core.sparseCheckout true
+          cat << 'EOF' > "$TMP_ANK/.git/info/sparse-checkout"
+          src/wallpaper-arduvaz.jpg
+          src/wallpaper-arduvaz-acik.jpg
+          src/wallpaper-bakir.jpg
+          src/wallpaper-bostan.jpg
+          src/wallpaper-civata.jpg
+          src/wallpaper-mountain.jpg
+          src/logo.png
+          src/icons/linux/ankora-store.png
+          EOF
+          git -C "$TMP_ANK" fetch --depth 1 origin f22846820d9abad669945bea4136a30a44e15360
+          git -C "$TMP_ANK" checkout FETCH_HEAD
+          cp "$TMP_ANK"/src/wallpaper-*.jpg system-core/assets/runtime/wallpapers/
+          cp "$TMP_ANK/src/logo.png" system-core/assets/runtime/logo.png
+          cp "$TMP_ANK/src/icons/linux/ankora-store.png" system-core/assets/runtime/ankora-store.png
+          rm -rf "$TMP_ANK"
+          ls -lh system-core/assets/runtime system-core/assets/runtime/wallpapers
+
       - name: Statik Temizlik, XML ve Kabuk Denetimi
         run: |
           ! grep -Eiq '(webkit|tauri)' system-core/Cargo.toml system-core/crates/*/Cargo.toml
@@ -83,11 +108,16 @@ jobs:
           ./target/release/ayaz-sys-ctl telemetry --json
           ./target/release/ayaz-sys-ctl doctor --json
           ./target/release/ayaz-sys-ctl services --json
+          ./target/release/ayaz-sys-ctl power --json
+          ./target/release/ayaz-sys-ctl faces --json
+          ./target/release/ayaz-sys-ctl updates --json
+          ./target/release/ayaz-sys-ctl ecosystem --json
           ./target/release/ayaz-sys-ctl memory-trim
 
-      - name: Canli Xvfb + Openbox GUI Acilis, RAM Olcumu ve Ekran Goruntusu
+      - name: Canli Xvfb + Openbox 6 Gorunum Testi ve RAM Olcumu
         working-directory: system-core
         run: |
+          mkdir -p "$GITHUB_WORKSPACE/xvfb-shots"
           Xvfb :99 -screen 0 1280x720x24 -ac &
           XVFB_PID=$!
           export DISPLAY=:99
@@ -97,40 +127,49 @@ jobs:
           OB_PID=$!
           sleep 1
 
-          ./target/release/ayaz-de-native --app monitor --exit-after-ms 6000 &
-          APP_PID=$!
-          sleep 3
+          capture() {
+            local name="$1"
+            shift
+            ./target/release/ayaz-de-native --desktop --size 1280x720 --assets-dir assets/runtime --exit-after-ms 5000 "$@" &
+            local app_pid=$!
+            sleep 3
+            kill -0 "$app_pid"
+            local rss_kb hwm_kb
+            rss_kb=$(awk '/^VmRSS:/ {print $2; exit}' "/proc/$app_pid/status")
+            hwm_kb=$(awk '/^VmHWM:/ {print $2; exit}' "/proc/$app_pid/status")
+            echo "SHOT=${name} VmRSS_KB=${rss_kb} VmHWM_KB=${hwm_kb}"
+            import -display :99 -window root "$GITHUB_WORKSPACE/xvfb-shots/${name}.png"
+            wait "$app_pid"
+            test -s "$GITHUB_WORKSPACE/xvfb-shots/${name}.png"
+            test "$rss_kb" -lt 153600
+          }
 
-          kill -0 "$APP_PID"
-          RSS_KB=$(awk '/^VmRSS:/ {print $2; exit}' "/proc/$APP_PID/status")
-          HWM_KB=$(awk '/^VmHWM:/ {print $2; exit}' "/proc/$APP_PID/status")
-          echo "MEASURED_VMRSS_KB=${RSS_KB}"
-          echo "MEASURED_VMHWM_KB=${HWM_KB}"
-          xwininfo -root -tree || true
-          import -display :99 -window root "$GITHUB_WORKSPACE/ayaz-native-xvfb.png"
+          capture "01-arduvaz-dark-desktop" --face arduvaz --theme dark --app welcome
+          capture "02-arduvaz-light-startmenu" --face arduvaz --theme light --open-start
+          capture "03-bostan-files-qs" --face bostan --app files --open-qs
+          capture "04-civata-settings" --face civata --app settings
+          capture "05-legacy-island" --face legacy --open-island
+          capture "06-lock-screen" --face arduvaz --theme dark --open-lock
 
-          wait "$APP_PID"
           kill "$OB_PID" "$XVFB_PID" 2>/dev/null || true
-
-          test -s "$GITHUB_WORKSPACE/ayaz-native-xvfb.png"
-          test "$RSS_KB" -lt 153600
+          ls -lh "$GITHUB_WORKSPACE/xvfb-shots/"
 
       - name: DEB Paketleme ve WebKit Yoksulluk Denetimi
         working-directory: system-core
         run: |
           ./os/packaging/build-deb-native.sh
-          DEB_FILE="dist/ayaz-de-rust_0.1.0_amd64.deb"
+          DEB_FILE="dist/ayaz-de-rust_0.2.0_amd64.deb"
           dpkg-deb -I "$DEB_FILE"
-          dpkg-deb -c "$DEB_FILE"
+          dpkg-deb -c "$DEB_FILE" | head -n 60
           ! dpkg-deb -f "$DEB_FILE" Depends | grep -iq webkit
 
-      - name: Artifact Yukle (Ekran Goruntusu ve DEB)
+      - name: Artifact Yukle (6 Ekran Goruntusu ve DEB)
         uses: actions/upload-artifact@v4
         with:
           name: ayaz-de-rust-core-artifacts
           path: |
-            ayaz-native-xvfb.png
-            system-core/dist/ayaz-de-rust_0.1.0_amd64.deb
+            xvfb-shots/*.png
+            system-core/dist/ayaz-de-rust_0.2.0_amd64.deb
           if-no-files-found: error
 
   secret-scan:

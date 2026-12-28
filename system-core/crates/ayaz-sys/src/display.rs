@@ -110,11 +110,11 @@ pub fn read_backlight_percent() -> Option<u32> {
 pub fn set_backlight_percent(pct: u32) -> SysResult<()> {
     let clamped = pct.clamp(5, 100);
     let dir = find_backlight_dir()
-        .ok_or_else(|| SysError::NotSupported("Donanim parlaklik aygiti bulunamadi".to_string()))?;
+        .ok_or_else(|| SysError::NotSupported("Donanım parlaklık aygıtı bulunamadı".to_string()))?;
     let max: u64 = fs::read_to_string(dir.join("max_brightness"))?
         .trim()
         .parse()
-        .map_err(|_| SysError::CommandFailed("max_brightness okunamadi".to_string()))?;
+        .map_err(|_| SysError::CommandFailed("max_brightness okunamadı".to_string()))?;
     let value = ((max * u64::from(clamped)) / 100).max(1);
     fs::write(dir.join("brightness"), value.to_string())?;
     Ok(())
@@ -125,7 +125,7 @@ pub fn apply_night_light(enabled: bool, temp_k: u32) -> SysResult<()> {
     let displays = list_displays();
     let connected: Vec<&DisplayOutput> = displays.iter().filter(|d| d.connected).collect();
     if connected.is_empty() {
-        return Err(SysError::NotSupported("Bagli ekran bulunamadi".to_string()));
+        return Err(SysError::NotSupported("Bağlı ekran bulunamadı".to_string()));
     }
     let gamma = if enabled {
         let ratio = (clamped_temp as f32 - 2500.0) / 4000.0;
@@ -139,10 +139,10 @@ pub fn apply_night_light(enabled: bool, temp_k: u32) -> SysResult<()> {
         let status = Command::new("xrandr")
             .args(["--output", &out.name, "--gamma", &gamma])
             .status()
-            .map_err(|e| SysError::CommandFailed(format!("xrandr calistirilamadi: {e}")))?;
+            .map_err(|e| SysError::CommandFailed(format!("xrandr çalıştırılamadı: {e}")))?;
         if !status.success() {
             return Err(SysError::CommandFailed(format!(
-                "{} icin gece isigi uygulanamadi",
+                "{} için gece ışığı uygulanamadı",
                 out.name
             )));
         }

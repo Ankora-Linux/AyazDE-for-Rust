@@ -3,15 +3,20 @@ pub mod apps;
 pub mod audio;
 pub mod config;
 pub mod display;
+pub mod ecosystem;
 pub mod error;
 pub mod files;
+pub mod installer;
 pub mod memory;
+pub mod network;
+pub mod power;
 pub mod security;
 pub mod storage;
 pub mod store;
 pub mod systemd;
 pub mod telemetry;
 pub mod terminal;
+pub mod updater;
 pub mod wm;
 
 use tokio::sync::broadcast;
@@ -22,6 +27,7 @@ pub enum SystemEvent {
     DrivesChanged,
     DisplayChanged,
     ConfigChanged,
+    NotificationsChanged,
 }
 
 #[derive(Clone)]
