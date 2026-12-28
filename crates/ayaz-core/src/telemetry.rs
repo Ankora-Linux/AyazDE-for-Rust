@@ -20,14 +20,32 @@ impl MemoryStats {
             ((self.used_mb as f32 / self.total_mb as f32) * 100.0).clamp(0.0, 100.0)
         }
     }
+
+    pub fn used_gb(&self) -> f32 {
+        self.used_mb as f32 / 1024.0
+    }
+
+    pub fn total_gb(&self) -> f32 {
+        self.total_mb as f32 / 1024.0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProcessInfo {
+    pub pid: u32,
+    pub name: String,
+    pub rss_mb: f32,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct SystemTelemetry {
     pub hostname: String,
+    pub username: String,
     pub os_name: String,
     pub init_system: String,
     pub kernel_release: String,
+    pub cpu_cores: usize,
+    pub cpu_model: String,
     pub cpu_percent: f32,
     pub memory: MemoryStats,
     pub self_rss_mb: f32,
@@ -53,9 +71,12 @@ impl SystemTelemetry {
 pub struct TelemetryCollector {
     prev_cpu: Option<(u64, u64)>,
     hostname: String,
+    username: String,
     os_name: String,
     init_system: String,
     kernel_release: String,
+    cpu_cores: usize,
+    cpu_model: String,
     disk_cache: Option<(f32, f32)>,
     ticks_since_disk: u32,
 }
@@ -71,9 +92,14 @@ impl TelemetryCollector {
         Self {
             prev_cpu: None,
             hostname: read_hostname(),
+            username: read_username(),
             os_name: read_os_pretty_name(),
             init_system: detect_init_system(),
             kernel_release: read_kernel_release(),
+            cpu_cores: std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(1),
+            cpu_model: read_cpu_model(),
             disk_cache: None,
             ticks_since_disk: 0,
         }
@@ -87,6 +113,48 @@ impl TelemetryCollector {
 
     pub fn collect_full(&mut self) -> SystemTelemetry {
         self.collect_inner(true)
+    }
+
+    pub fn top_processes(limit: usize) -> Vec<ProcessInfo> {
+        let Ok(entries) = fs::read_dir("/proc") else {
+            return Vec::new();
+        };
+        let mut list = Vec::new();
+        for entry in entries.flatten() {
+            let fname = entry.file_name();
+            let Some(pid_str) = fname.to_str() else {
+                continue;
+            };
+            if !pid_str.chars().all(|c| c.is_ascii_digit()) {
+                continue;
+            }
+            let Ok(pid) = pid_str.parse::<u32>() else {
+                continue;
+            };
+            let proc_dir = entry.path();
+            let Ok(status) = fs::read_to_string(proc_dir.join("status")) else {
+                continue;
+            };
+            let Some(rss_kb) = parse_self_rss_kb(&status) else {
+                continue;
+            };
+            if rss_kb == 0 {
+                continue;
+            }
+            let name = fs::read_to_string(proc_dir.join("comm"))
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| pid_str.to_string());
+            list.push(ProcessInfo {
+                pid,
+                name,
+                rss_mb: rss_kb as f32 / 1024.0,
+            });
+        }
+        list.sort_by(|a, b| b.rss_mb.total_cmp(&a.rss_mb));
+        list.truncate(limit);
+        list
     }
 
     fn collect_inner(&mut self, refresh_disk: bool) -> SystemTelemetry {
@@ -110,9 +178,12 @@ impl TelemetryCollector {
 
         SystemTelemetry {
             hostname: self.hostname.clone(),
+            username: self.username.clone(),
             os_name: self.os_name.clone(),
             init_system: self.init_system.clone(),
             kernel_release: self.kernel_release.clone(),
+            cpu_cores: self.cpu_cores,
+            cpu_model: self.cpu_model.clone(),
             cpu_percent,
             memory,
             self_rss_mb,
@@ -217,6 +288,22 @@ fn read_cpu_counters() -> Option<(u64, u64)> {
     Some((total, idle))
 }
 
+fn read_cpu_model() -> String {
+    if let Ok(content) = fs::read_to_string("/proc/cpuinfo") {
+        for line in content.lines() {
+            if let Some(rest) = line.strip_prefix("model name") {
+                if let Some((_, val)) = rest.split_once(':') {
+                    let trimmed = val.trim();
+                    if !trimmed.is_empty() {
+                        return trimmed.to_string();
+                    }
+                }
+            }
+        }
+    }
+    "Bilinmeyen işlemci".to_string()
+}
+
 fn read_uptime() -> Option<u64> {
     let content = fs::read_to_string("/proc/uptime").ok()?;
     let first = content.split_whitespace().next()?;
@@ -240,6 +327,15 @@ fn count_processes() -> usize {
 
 fn read_hostname() -> String {
     fs::read_to_string("/etc/hostname")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "ankora".to_string())
+}
+
+fn read_username() -> String {
+    std::env::var("USER")
+        .or_else(|_| std::env::var("LOGNAME"))
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())

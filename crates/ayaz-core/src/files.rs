@@ -1,4 +1,4 @@
-use crate::security::{validate_device_name, validate_safe_path};
+use crate::security::{validate_device_name, validate_folder_name, validate_safe_path};
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::fs;
@@ -45,21 +45,29 @@ impl FileManager {
         dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"))
     }
 
+    pub fn trash_dir() -> PathBuf {
+        dirs::data_local_dir()
+            .unwrap_or_else(|| Self::home_dir().join(".local").join("share"))
+            .join("Trash")
+            .join("files")
+    }
+
     pub fn quick_places() -> Vec<UserPlace> {
         let home = Self::home_dir();
         let mut places = vec![UserPlace {
-            label: "Ev",
+            label: "Ana Dizin",
             path: home.clone(),
         }];
         let mut seen = HashSet::new();
         seen.insert(home.clone());
 
-        let candidates: [(&'static str, &[&str]); 5] = [
+        let candidates: [(&'static str, &[&str]); 6] = [
             ("Masaüstü", &["Masaüstü", "Desktop"]),
-            ("Belgeler", &["Belgeler", "Documents"]),
             ("İndirilenler", &["İndirilenler", "Downloads"]),
+            ("Belgeler", &["Belgeler", "Documents"]),
             ("Resimler", &["Resimler", "Pictures"]),
             ("Müzik", &["Müzik", "Music"]),
+            ("Videolar", &["Videolar", "Videos"]),
         ];
 
         for (label, names) in candidates {
@@ -74,6 +82,15 @@ impl FileManager {
                 }
             }
         }
+
+        let trash = Self::trash_dir();
+        if trash.is_dir() && seen.insert(trash.clone()) {
+            places.push(UserPlace {
+                label: "Çöp Kutusu",
+                path: trash,
+            });
+        }
+
         places
     }
 
@@ -138,6 +155,47 @@ impl FileManager {
                 .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
         Ok(items)
+    }
+
+    pub fn create_directory(parent: &Path, name: &str) -> Result<PathBuf, String> {
+        let safe_parent = validate_safe_path(parent)?;
+        let clean_name = validate_folder_name(name)?;
+        let target = safe_parent.join(clean_name);
+        if target.exists() {
+            return Err(format!("'{clean_name}' zaten mevcut"));
+        }
+        fs::create_dir(&target)
+            .map_err(|e| format!("Klasör oluşturulamadı ({clean_name}): {e}"))?;
+        Ok(target)
+    }
+
+    pub fn write_text_file_atomic(path: &Path, content: &str) -> Result<String, String> {
+        let safe_path = validate_safe_path(path)?;
+        let Some(parent) = safe_path.parent() else {
+            return Err("Üst dizin geçersiz".to_string());
+        };
+        if !parent.is_dir() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Üst dizin oluşturulamadı: {e}"))?;
+        }
+        let tmp_name = format!(
+            ".{}.tmp.{}",
+            safe_path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("note"),
+            std::process::id()
+        );
+        let tmp_path = parent.join(tmp_name);
+        if let Err(err) = fs::write(&tmp_path, content) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("Geçici dosya yazılamadı: {err}"));
+        }
+        if let Err(err) = fs::rename(&tmp_path, &safe_path) {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("Dosya kaydedilemedi: {err}"));
+        }
+        Ok(format!("Kaydedildi: {}", safe_path.display()))
     }
 
     pub fn open_path(path: &Path) -> Result<String, String> {

@@ -17,6 +17,40 @@ pub fn validate_unit_name(name: &str) -> Result<&str, String> {
     Ok(name)
 }
 
+/// Validates a single folder name (no path traversal, slashes, NUL or option prefix).
+pub fn validate_folder_name(name: &str) -> Result<&str, String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.len() > 96 {
+        return Err("Klasör adı boş veya çok uzun".to_string());
+    }
+    if trimmed == "." || trimmed == ".." || trimmed.starts_with('-') {
+        return Err("Geçersiz klasör adı".to_string());
+    }
+    if trimmed
+        .chars()
+        .any(|c| matches!(c, '/' | '\\' | '\0' | '\n' | '\r'))
+    {
+        return Err("Klasör adında yasaklı karakter var".to_string());
+    }
+    Ok(trimmed)
+}
+
+/// Validates a Debian package name against Debian policy syntax.
+pub fn validate_package_name(name: &str) -> Result<&str, String> {
+    if name.is_empty() || name.len() > 64 {
+        return Err("Paket adı boş veya çok uzun".to_string());
+    }
+    let mut chars = name.chars();
+    let first = chars.next().unwrap_or(' ');
+    if !first.is_ascii_lowercase() && !first.is_ascii_digit() {
+        return Err("Paket adı küçük harf veya rakamla başlamalıdır".to_string());
+    }
+    if !chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '+' | '.' | '-')) {
+        return Err("Paket adında izin verilmeyen karakter var".to_string());
+    }
+    Ok(name)
+}
+
 /// Validates a Linux block device name (e.g. sdb1, nvme0n1p2, mmcblk0p1).
 pub fn validate_device_name(name: &str) -> Result<&str, String> {
     if name.is_empty() || name.len() > 32 {
@@ -136,7 +170,18 @@ pub fn parse_desktop_exec(exec: &str) -> Result<(String, Vec<String>), String> {
         .filter(|tok| {
             !matches!(
                 tok.as_str(),
-                "%f" | "%F" | "%u" | "%U" | "%i" | "%c" | "%k" | "%d" | "%D" | "%n" | "%N" | "%v" | "%m"
+                "%f" | "%F"
+                    | "%u"
+                    | "%U"
+                    | "%i"
+                    | "%c"
+                    | "%k"
+                    | "%d"
+                    | "%D"
+                    | "%n"
+                    | "%N"
+                    | "%v"
+                    | "%m"
             )
         })
         .collect();
@@ -173,6 +218,22 @@ mod tests {
         assert!(validate_unit_name("-rf").is_err());
         assert!(validate_unit_name("foo;rm -rf /").is_err());
         assert!(validate_unit_name("../etc/passwd").is_err());
+    }
+
+    #[test]
+    fn folder_and_package_validators_work() {
+        assert_eq!(validate_folder_name("  Projeler  ").unwrap(), "Projeler");
+        assert!(validate_folder_name(".").is_err());
+        assert!(validate_folder_name("..").is_err());
+        assert!(validate_folder_name("a/b").is_err());
+        assert!(validate_folder_name("-rf").is_err());
+        assert!(validate_folder_name("").is_err());
+
+        assert!(validate_package_name("firefox-esr").is_ok());
+        assert!(validate_package_name("libstdc++6").is_ok());
+        assert!(validate_package_name("UPPER").is_err());
+        assert!(validate_package_name("-flag").is_err());
+        assert!(validate_package_name("pkg;id").is_err());
     }
 
     #[test]
