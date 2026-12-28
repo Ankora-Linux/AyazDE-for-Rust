@@ -706,7 +706,9 @@ fn civata_waybar(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message
                     .center_x(Length::Fill)
                     .center_y(Length::Fill),
             )
-            .padding([2, 4])
+            .width(Length::Fixed(26.0))
+            .height(Length::Fixed(22.0))
+            .padding(2)
             .style(theme::subtle_button(palette))
             .on_press(Message::ToggleOverlay(ActiveOverlay::StartMenu)),
             ws_row,
