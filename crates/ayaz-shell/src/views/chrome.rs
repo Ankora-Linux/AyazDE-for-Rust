@@ -744,16 +744,10 @@ fn civata_waybar(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message
     .style(theme::pill_bar_container(palette, 2.0, true));
 
     column![
-        row![
-            left_mod,
-            horizontal_space(),
-            center_mod,
-            horizontal_space(),
-            right_mod
-        ]
-        .padding([4, 10])
-        .align_y(Alignment::Center)
-        .width(Length::Fill),
+        row![left_mod, horizontal_space(), center_mod, horizontal_space(), right_mod]
+            .padding([4, 10])
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
         vertical_space(),
     ]
     .width(Length::Fill)

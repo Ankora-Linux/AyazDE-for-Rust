@@ -3,7 +3,7 @@ use crate::icons;
 use crate::state::{ActiveOverlay, AppWindow, AyazShell, Message, SnapZone, WindowId};
 use crate::theme::{self, AyazPalette};
 use ayaz_core::{FaceId, ShelfEdge};
-use iced::widget::{button, column, container, horizontal_space, mouse_area, opaque, row, text};
+use iced::widget::{button, container, horizontal_space, mouse_area, opaque, row, text, column};
 use iced::{Alignment, Element, Length, Padding};
 
 pub fn render_windows<'a>(

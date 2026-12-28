@@ -884,13 +884,9 @@ fn recovery_pane(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message
                 text("Ayar dosyası konumu: ~/.config/ankora/ayaz-rust.json")
                     .size(12)
                     .font(Font::MONOSPACE),
-                text(format!(
-                    "Etkin yüz: {} · Tema: {}",
-                    state.config.face.label(),
-                    state.config.theme_preset.label()
-                ))
-                .size(12)
-                .color(palette.text_secondary),
+                text(format!("Etkin yüz: {} · Tema: {}", state.config.face.label(), state.config.theme_preset.label()))
+                    .size(12)
+                    .color(palette.text_secondary),
             ]
             .spacing(6),
         )

@@ -83,7 +83,7 @@ jobs:
       - name: Cekirdek duman testi (--smoke-test)
         run: ./target/release/ayaz-shell --smoke-test
 
-      - name: Xvfb uzerinde canli GUI ve 3 ekran goruntusu dogrulamasi
+      - name: Xvfb uzerinde canli GUI, RSS olcumu ve 6 ekran goruntusu dogrulamasi
         run: |
           set -euo pipefail
           mkdir -p shots
@@ -97,29 +97,35 @@ jobs:
           capture_view() {
             local out="$1"
             shift
-            ./target/release/ayaz-shell "$@" --exit-after-ms 4500 &
+            ./target/release/ayaz-shell "$@" --exit-after-ms 4800 &
             local app_pid=$!
-            sleep 2.4
+            sleep 2.6
             kill -0 "$app_pid"
+            if [ -r "/proc/${app_pid}/status" ]; then
+              grep -E '^(VmRSS|VmHWM):' "/proc/${app_pid}/status" | sed "s/^/[RSS $(basename "$out")] /"
+            fi
             import -display :99 -window root "$out"
             wait "$app_pid"
             local size colors
             size=$(stat -c%s "$out")
             colors=$(identify -format "%k" "$out")
             echo "[OK] $out (${size} bayt, ${colors} benzersiz renk)"
-            if [ "$size" -le 10240 ]; then
+            if [ "$size" -le 20480 ]; then
               echo "::error::$out cok kucuk (${size} bayt)"
               exit 1
             fi
-            if [ "$colors" -lt 8 ]; then
-              echo "::error::$out bos veya tek renk gorunuyor (${colors} renk)"
+            if [ "$colors" -lt 16 ]; then
+              echo "::error::$out bos veya dusuk renkli gorunuyor (${colors} renk)"
               exit 1
             fi
           }
 
-          capture_view shots/01-dark-left-launcher.png --view launcher --theme dark --shelf left
-          capture_view shots/02-light-bottom-monitor.png --view monitor --theme light --shelf bottom
-          capture_view shots/03-dark-quick-settings.png --view files --theme dark --shelf left --quick-settings
+          capture_view shots/01-kiyi-dark-desktop-files.png --face 5 --theme kiyi-dark --shelf left --open files
+          capture_view shots/02-kiyi-light-start-menu.png --face 5 --theme arduvaz-light --shelf left --overlay start
+          capture_view shots/03-kiyi-dark-settings-display.png --face 5 --theme kiyi-dark --shelf left --open settings --settings-pane display
+          capture_view shots/04-bostan-welcome-dock.png --face 3 --theme bostan --open welcome
+          capture_view shots/05-arduvaz-dark-quick-settings.png --face default --theme arduvaz-dark --overlay quick-settings
+          capture_view shots/06-civata-waybar-taskmgr.png --face 8 --theme civata --open taskmgr
 
       - name: Derlenen Linux ikilisini arsivle
         uses: actions/upload-artifact@v4

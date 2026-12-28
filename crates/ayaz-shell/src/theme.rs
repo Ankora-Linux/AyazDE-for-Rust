@@ -324,11 +324,7 @@ pub fn panel_container(p: AyazPalette) -> impl Fn(&Theme) -> container::Style {
     }
 }
 
-pub fn rail_container(
-    p: AyazPalette,
-    border_right: bool,
-    is_civata: bool,
-) -> impl Fn(&Theme) -> container::Style {
+pub fn rail_container(p: AyazPalette, border_right: bool, is_civata: bool) -> impl Fn(&Theme) -> container::Style {
     move |_| {
         let bw = p.border_width(is_civata);
         container::Style {
@@ -422,11 +418,7 @@ pub fn window_frame(
     }
 }
 
-pub fn window_titlebar(
-    p: AyazPalette,
-    is_civata: bool,
-    maximized: bool,
-) -> impl Fn(&Theme) -> container::Style {
+pub fn window_titlebar(p: AyazPalette, is_civata: bool, maximized: bool) -> impl Fn(&Theme) -> container::Style {
     move |_| {
         let r = if maximized { 0.0 } else { p.window_radius };
         container::Style {
@@ -447,11 +439,7 @@ pub fn window_titlebar(
     }
 }
 
-pub fn flyout_card(
-    p: AyazPalette,
-    is_civata: bool,
-    radius: f32,
-) -> impl Fn(&Theme) -> container::Style {
+pub fn flyout_card(p: AyazPalette, is_civata: bool, radius: f32) -> impl Fn(&Theme) -> container::Style {
     move |_| container::Style {
         background: Some(Background::Color(p.flyout_bg)),
         text_color: Some(p.text_primary),
@@ -616,10 +604,7 @@ pub fn capsule_button(
     }
 }
 
-pub fn shelf_button(
-    p: AyazPalette,
-    active: bool,
-) -> impl Fn(&Theme, button::Status) -> button::Style {
+pub fn shelf_button(p: AyazPalette, active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, status| {
         let bg = match status {
             button::Status::Hovered | button::Status::Pressed => p.surface_hover,
@@ -651,9 +636,9 @@ pub fn desktop_icon_button(
 ) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, status| {
         let bg = match status {
-            button::Status::Hovered | button::Status::Pressed => {
-                Color::from_rgba(p.surface.r, p.surface.g, p.surface.b, 0.72)
-            }
+            button::Status::Hovered | button::Status::Pressed => Color::from_rgba(
+                p.surface.r, p.surface.g, p.surface.b, 0.72,
+            ),
             _ if selected => Color::from_rgba(p.accent.r, p.accent.g, p.accent.b, 0.30),
             _ => Color::from_rgba(p.bg.r, p.bg.g, p.bg.b, 0.42),
         };
@@ -677,10 +662,7 @@ pub fn desktop_icon_button(
     }
 }
 
-pub fn qs_tile_button(
-    p: AyazPalette,
-    active: bool,
-) -> impl Fn(&Theme, button::Status) -> button::Style {
+pub fn qs_tile_button(p: AyazPalette, active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, status| {
         let bg = if active {
             match status {
@@ -923,17 +905,17 @@ pub fn choice_card_button(
             button::Status::Hovered | button::Status::Pressed => p.surface_hover,
             _ => p.surface,
         };
-        let bcolor = if selected { p.accent } else { p.border };
+        let bcolor = if selected {
+            p.accent
+        } else {
+            p.border
+        };
         button::Style {
             background: Some(Background::Color(bg)),
             text_color: p.text_primary,
             border: Border {
                 color: bcolor,
-                width: if selected {
-                    2.0
-                } else {
-                    p.border_width(is_civata)
-                },
+                width: if selected { 2.0 } else { p.border_width(is_civata) },
                 radius: if is_civata { 4.0 } else { 10.0 }.into(),
             },
             shadow: Shadow::default(),

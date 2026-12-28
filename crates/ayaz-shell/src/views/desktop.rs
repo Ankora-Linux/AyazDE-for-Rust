@@ -1,6 +1,6 @@
 use crate::assets;
 use crate::icons;
-use crate::state::{ActiveOverlay, AyazShell, Message};
+use crate::state::{ActiveOverlay, AyazShell, Message, WindowId};
 use crate::theme::{self, AyazPalette};
 use ayaz_core::FaceId;
 use iced::widget::{
