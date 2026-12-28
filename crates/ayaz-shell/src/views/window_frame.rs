@@ -106,7 +106,7 @@ fn window_layer<'a>(
     let win_w: Length = match win.snap {
         SnapZone::Maximized | SnapZone::LeftHalf | SnapZone::RightHalf => Length::Fill,
         SnapZone::Center => {
-            let preferred = match win.id {
+            let preferred: f32 = match win.id {
                 WindowId::Calculator => 340.0,
                 WindowId::Welcome => 820.0,
                 WindowId::Settings => 980.0,
@@ -122,7 +122,7 @@ fn window_layer<'a>(
     let win_h: Length = match win.snap {
         SnapZone::Maximized | SnapZone::LeftHalf | SnapZone::RightHalf => Length::Fill,
         SnapZone::Center => {
-            let preferred = match win.id {
+            let preferred: f32 = match win.id {
                 WindowId::Calculator => 440.0,
                 WindowId::Welcome => 560.0,
                 WindowId::Settings => 600.0,

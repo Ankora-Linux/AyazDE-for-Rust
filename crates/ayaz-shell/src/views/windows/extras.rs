@@ -9,24 +9,23 @@ use iced::{Alignment, Element, Font, Length};
 pub fn ai_view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
     let mut msgs = column![].spacing(8);
     for (is_user, body) in &state.ai_messages {
-        msgs = msgs.push(
-            container(
-                column![
-                    text(if *is_user { "Siz" } else { "Ankora AI" })
-                        .size(10)
-                        .color(palette.text_muted),
-                    text(body).size(12).color(palette.text_primary),
-                ]
-                .spacing(3),
-            )
-            .padding(10)
-            .width(Length::Fill)
-            .style(if *is_user {
-                theme::card_container(palette)
-            } else {
-                theme::row_surface_container(palette)
-            }),
-        );
+        let msg_card = container(
+            column![
+                text(if *is_user { "Siz" } else { "Ankora AI" })
+                    .size(10)
+                    .color(palette.text_muted),
+                text(body).size(12).color(palette.text_primary),
+            ]
+            .spacing(3),
+        )
+        .padding(10)
+        .width(Length::Fill);
+        let msg_card = if *is_user {
+            msg_card.style(theme::card_container(palette))
+        } else {
+            msg_card.style(theme::row_surface_container(palette))
+        };
+        msgs = msgs.push(msg_card);
     }
 
     column![

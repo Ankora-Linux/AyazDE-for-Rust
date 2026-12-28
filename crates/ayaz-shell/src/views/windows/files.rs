@@ -251,32 +251,29 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
             } else {
                 Message::OpenFile(entry.path.clone())
             };
-            tiles.push(
-                button(
-                    column![
-                        icon_el,
-                        text(&entry.name)
-                            .size(11)
-                            .align_x(iced::alignment::Horizontal::Center)
-                            .color(palette.text_primary),
-                        text(entry.size_label())
-                            .size(10)
-                            .color(palette.text_muted),
-                    ]
-                    .spacing(4)
-                    .align_x(Alignment::Center)
-                    .width(Length::Fill),
-                )
-                .width(Length::FillPortion(1))
-                .padding([10, 6])
-                .style(if selected {
-                    theme::choice_card_button(palette, true, state.is_civata())
-                } else {
-                    theme::ghost_button(palette)
-                })
-                .on_press(msg)
-                .into(),
-            );
+            let tile_btn = button(
+                column![
+                    icon_el,
+                    text(&entry.name)
+                        .size(11)
+                        .align_x(iced::alignment::Horizontal::Center)
+                        .color(palette.text_primary),
+                    text(entry.size_label())
+                        .size(10)
+                        .color(palette.text_muted),
+                ]
+                .spacing(4)
+                .align_x(Alignment::Center)
+                .width(Length::Fill),
+            )
+            .width(Length::FillPortion(1))
+            .padding([10, 6]);
+            let tile_btn = if selected {
+                tile_btn.style(theme::choice_card_button(palette, true, state.is_civata()))
+            } else {
+                tile_btn.style(theme::ghost_button(palette))
+            };
+            tiles.push(tile_btn.on_press(msg).into());
         }
 
         let cols = if state.is_compact_layout() { 3 } else { 5 };

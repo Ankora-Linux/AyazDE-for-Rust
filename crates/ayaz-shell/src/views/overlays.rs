@@ -460,7 +460,7 @@ fn power_icon_btn(
     action: PowerAction,
     danger: bool,
 ) -> Element<'static, Message> {
-    button(icons::icon(
+    let btn = button(icons::icon(
         ico,
         15.0,
         if danger {
@@ -469,14 +469,13 @@ fn power_icon_btn(
             palette.text_primary
         },
     ))
-    .padding([7, 9])
-    .style(if danger {
-        theme::danger_button(palette)
+    .padding([7, 9]);
+    let btn = if danger {
+        btn.style(theme::danger_button(palette))
     } else {
-        theme::subtle_button(palette)
-    })
-    .on_press(Message::RequestPower(action))
-    .into()
+        btn.style(theme::subtle_button(palette))
+    };
+    btn.on_press(Message::RequestPower(action)).into()
 }
 
 fn count_for_start_category(state: &AyazShell, cat: StartCategory) -> usize {

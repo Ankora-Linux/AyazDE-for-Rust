@@ -960,7 +960,7 @@ pub fn metric_bar(p: AyazPalette, bar_color: Color) -> impl Fn(&Theme) -> progre
 pub fn ayaz_slider(p: AyazPalette) -> impl Fn(&Theme, slider::Status) -> slider::Style {
     move |_, status| {
         let handle_border = match status {
-            slider::Status::Hovered | slider::Status::Dragging => p.text_primary,
+            slider::Status::Hovered | slider::Status::Dragged => p.text_primary,
             slider::Status::Active => p.accent,
         };
         slider::Style {

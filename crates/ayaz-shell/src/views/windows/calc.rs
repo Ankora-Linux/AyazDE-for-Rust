@@ -21,21 +21,19 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
                 continue;
             }
             let is_eq = key == "=";
-            line = line.push(
-                button(
-                    container(text(key).size(15).font(Font::MONOSPACE))
-                        .width(Length::Fill)
-                        .center_x(Length::Fill),
-                )
-                .width(Length::FillPortion(1))
-                .height(Length::Fixed(46.0))
-                .style(if is_eq {
-                    theme::primary_button(palette)
-                } else {
-                    theme::subtle_button(palette)
-                })
-                .on_press(Message::CalcPress(key.to_string())),
-            );
+            let key_btn = button(
+                container(text(key).size(15).font(Font::MONOSPACE))
+                    .width(Length::Fill)
+                    .center_x(Length::Fill),
+            )
+            .width(Length::FillPortion(1))
+            .height(Length::Fixed(46.0));
+            let key_btn = if is_eq {
+                key_btn.style(theme::primary_button(palette))
+            } else {
+                key_btn.style(theme::subtle_button(palette))
+            };
+            line = line.push(key_btn.on_press(Message::CalcPress(key.to_string())));
         }
         keypad = keypad.push(line);
     }

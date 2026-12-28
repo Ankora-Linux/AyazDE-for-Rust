@@ -76,7 +76,7 @@ fn kiyi_left_rail(state: &AyazShell, palette: AyazPalette) -> Element<'_, Messag
     for (label, win_id) in static_dock_apps() {
         let is_open = state.is_window_open(win_id);
         let is_active = focused == Some(win_id);
-        let indicator_h = if is_active {
+        let indicator_h: f32 = if is_active {
             18.0
         } else if is_open {
             8.0
@@ -332,7 +332,7 @@ fn kiyi_bottom_bar(state: &AyazShell, palette: AyazPalette) -> Element<'_, Messa
     for (_label, win_id) in static_dock_apps() {
         let is_open = state.is_window_open(win_id);
         let is_active = focused == Some(win_id);
-        let ind_w = if is_active {
+        let ind_w: f32 = if is_active {
             18.0
         } else if is_open {
             8.0
