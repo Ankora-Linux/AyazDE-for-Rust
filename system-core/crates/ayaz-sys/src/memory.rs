@@ -61,7 +61,7 @@ pub fn trim_process_heap() -> bool {
         }
         // SAFETY: malloc_trim(0) releases free glibc arena pages with no pointer arguments.
         let rc = unsafe { malloc_trim(0) };
-        return rc != 0;
+        rc != 0
     }
     #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
     {
