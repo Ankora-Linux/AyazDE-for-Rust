@@ -47,6 +47,7 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
         ),
     ];
 
+    let show_widgets = state.visible_windows().is_empty();
     let mut icons_col = column![].spacing(10).width(Length::Fixed(92.0));
     if show_widgets {
         for (id, label, icon_el) in desktop_icons {
@@ -77,7 +78,6 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
         .width(Length::Fixed(236.0))
         .align_x(Alignment::End);
 
-    let show_widgets = state.visible_windows().is_empty();
     if show_widgets && state.config.show_clock_widget {
         let clock_card = container(
             column![
