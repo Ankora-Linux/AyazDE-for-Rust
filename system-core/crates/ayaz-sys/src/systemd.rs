@@ -126,7 +126,7 @@ pub fn read_region_settings() -> RegionSettings {
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|_| "Europe/Istanbul".to_string());
+        .unwrap_or_else(|| "Europe/Istanbul".to_string());
     let keyboard = fs::read_to_string("/etc/default/keyboard")
         .ok()
         .and_then(|raw| {

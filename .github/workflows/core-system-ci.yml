@@ -2,7 +2,7 @@ name: Core System CI (Pure Rust AyazDE)
 
 on:
   push:
-    branches: [main, feat/core-rust-desktop-system]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
