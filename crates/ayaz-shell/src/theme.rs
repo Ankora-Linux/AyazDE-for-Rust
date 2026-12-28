@@ -175,19 +175,6 @@ pub fn tooltip_container(p: AyazPalette) -> impl Fn(&Theme) -> container::Style 
     }
 }
 
-pub fn badge_container(bg: Color, fg: Color) -> impl Fn(&Theme) -> container::Style {
-    move |_| container::Style {
-        background: Some(Background::Color(bg)),
-        text_color: Some(fg),
-        border: Border {
-            color: Color::TRANSPARENT,
-            width: 0.0,
-            radius: 6.0.into(),
-        },
-        shadow: Shadow::default(),
-    }
-}
-
 pub fn keycap_container(p: AyazPalette) -> impl Fn(&Theme) -> container::Style {
     move |_| container::Style {
         background: Some(Background::Color(p.panel)),
