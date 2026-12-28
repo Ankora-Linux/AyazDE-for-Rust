@@ -103,19 +103,43 @@ fn window_layer<'a>(
     .height(Length::Fixed(34.0))
     .style(theme::window_titlebar(palette, is_civata, maximized));
 
+    let pad = workarea_padding(state, maximized);
+    let has_widgets = state.config.show_clock_widget
+        || state.config.show_weather_widget
+        || state.config.show_memory_widget;
+    let center_pad = if state.window_width >= 1180.0 {
+        let left_icons = if state.config.face == FaceId::Kiyi
+            && state.config.shelf_edge == ShelfEdge::Left
+        {
+            168.0
+        } else {
+            112.0
+        };
+        let right_widgets = if has_widgets { 258.0 } else { 18.0 };
+        Padding {
+            top: pad.top,
+            right: right_widgets,
+            bottom: pad.bottom,
+            left: left_icons,
+        }
+    } else {
+        pad
+    };
+
     let win_w: Length = match win.snap {
         SnapZone::Maximized | SnapZone::LeftHalf | SnapZone::RightHalf => Length::Fill,
         SnapZone::Center => {
+            let avail_w = (state.window_width - center_pad.left - center_pad.right).max(320.0);
             let preferred: f32 = match win.id {
                 WindowId::Calculator => 340.0,
                 WindowId::Welcome => 820.0,
-                WindowId::Settings => 980.0,
-                WindowId::Files => 920.0,
-                WindowId::TaskMgr => 900.0,
-                WindowId::Store => 880.0,
+                WindowId::Settings => 848.0,
+                WindowId::Files => 836.0,
+                WindowId::TaskMgr => 860.0,
+                WindowId::Store => 840.0,
                 _ => 760.0,
             };
-            Length::Fixed(preferred.min((state.window_width - 120.0).max(320.0)))
+            Length::Fixed(preferred.min(avail_w))
         }
     };
 
@@ -158,7 +182,6 @@ fn window_layer<'a>(
         .on_press(Message::FocusWindow(win.id)),
     );
 
-    let pad = workarea_padding(state, maximized);
     match win.snap {
         SnapZone::Maximized => container(frame)
             .width(Length::Fill)
@@ -196,7 +219,7 @@ fn window_layer<'a>(
             .height(Length::Fill)
             .center_x(Length::Fill)
             .center_y(Length::Fill)
-            .padding(pad)
+            .padding(center_pad)
             .into(),
     }
 }
