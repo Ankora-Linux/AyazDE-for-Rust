@@ -44,6 +44,7 @@ pub fn collect_telemetry() -> SystemTelemetry {
     };
     let hostname = fs::read_to_string("/etc/hostname")
         .or_else(|_| fs::read_to_string("/proc/sys/kernel/hostname"))
+        .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|_| "ankora".to_string());

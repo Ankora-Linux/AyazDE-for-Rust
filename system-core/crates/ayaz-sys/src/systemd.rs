@@ -123,6 +123,7 @@ pub fn execute_power_action(action: PowerAction) -> SysResult<String> {
 
 pub fn read_region_settings() -> RegionSettings {
     let timezone = fs::read_to_string("/etc/timezone")
+        .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|_| "Europe/Istanbul".to_string());
