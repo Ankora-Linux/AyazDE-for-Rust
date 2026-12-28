@@ -38,18 +38,15 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Option<Element<'_, Messa
         _ => 0.14,
     };
 
-    Some(
-        opaque(
-            mouse_area(
-                container(positioned)
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .style(theme::backdrop_scrim(scrim_alpha)),
-            )
-            .on_press(Message::CloseOverlay),
+    Some(opaque(
+        mouse_area(
+            container(positioned)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(theme::backdrop_scrim(scrim_alpha)),
         )
-        .into(),
-    )
+        .on_press(Message::CloseOverlay),
+    ))
 }
 
 fn place_overlay<'a>(
@@ -1198,5 +1195,4 @@ pub fn lock_screen_view(state: &AyazShell, palette: AyazPalette) -> Element<'_, 
             .center_y(Length::Fill)
             .style(theme::lock_overlay_bg(palette)),
     )
-    .into()
 }

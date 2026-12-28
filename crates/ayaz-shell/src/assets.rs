@@ -69,14 +69,14 @@ pub fn store_icon_handle() -> image::Handle {
     image::Handle::from_bytes(STORE_PNG.to_vec())
 }
 
-pub fn logo_img<'a>(handle: &image::Handle, size: f32) -> image::Image<image::Handle> {
+pub fn logo_img(handle: &image::Handle, size: f32) -> image::Image<image::Handle> {
     image(handle.clone())
         .width(Length::Fixed(size))
         .height(Length::Fixed(size))
         .content_fit(ContentFit::Contain)
 }
 
-pub fn store_img<'a>(handle: &image::Handle, size: f32) -> image::Image<image::Handle> {
+pub fn store_img(handle: &image::Handle, size: f32) -> image::Image<image::Handle> {
     image(handle.clone())
         .width(Length::Fixed(size))
         .height(Length::Fixed(size))
