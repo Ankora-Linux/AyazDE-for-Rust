@@ -1,0 +1,63 @@
+name: AyazDE for Rust DEB & QA Kapisi
+
+on:
+  push:
+    branches: ["main", "ci/**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-qa-and-deb:
+    name: Saf Rust QA ve Pardus/Debian Uyumlu DEB (ubuntu-22.04)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Native Linux ve Paketleme Bagimliliklari
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libfontconfig1-dev libexpat1-dev dpkg-dev python3 xvfb xauth
+
+      - name: Saf Rust ve WebKitGTK-Yok QA Kapisi
+        run: python3 tests/test_ayaz_rust_gates.py
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Release Derleme ve ldd Kontrolu
+        run: |
+          cargo build --release --workspace
+          ! ldd target/release/ayaz-shell | grep -Ei "webkit|javascriptcore|gtk-3|gtk-4|tauri"
+          ./target/release/ayaz-shell --smoke-test
+
+      - name: Temiz DEB Paketleme (glibc 2.35+ uyumlu)
+        run: |
+          VER=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)
+          VER=${VER:-0.1.0}
+          PKG_DIR="/tmp/ayaz-de-rust_${VER}_amd64"
+          rm -rf "$PKG_DIR"
+          mkdir -p "$PKG_DIR/DEBIAN" "$PKG_DIR/usr/bin" "$PKG_DIR/usr/share/applications"
+          install -m 0755 target/release/ayaz-shell "$PKG_DIR/usr/bin/ayaz-shell"
+          printf '[Desktop Entry]\nName=AyazDE for Rust\nComment=Saf Rust AyazDE Kabugu\nExec=/usr/bin/ayaz-shell\nType=Application\nCategories=System;Utility;\n' > "$PKG_DIR/usr/share/applications/ayaz-shell.desktop"
+          SIZE_KB=$(du -sk "$PKG_DIR/usr" | awk '{print $1}')
+          printf 'Package: ayaz-de-rust\nVersion: %s\nArchitecture: amd64\nMaintainer: Ankora Linux Team <security@ankora.org>\nInstalled-Size: %s\nSection: x11\nPriority: optional\nDepends: libc6, libxkbcommon0, libxkbcommon-x11-0, libfontconfig1\nDescription: AyazDE for Rust (Saf Rust masaustu kabugu, WebKitGTK yok)\n' "$VER" "$SIZE_KB" > "$PKG_DIR/DEBIAN/control"
+          mkdir -p dist-deb
+          dpkg-deb --build --root-owner-group "$PKG_DIR" "dist-deb/ayaz-de-rust_${VER}_amd64.deb"
+          (cd dist-deb && sha256sum *.deb > SHA256SUMS.txt)
+          dpkg-deb -I "dist-deb/ayaz-de-rust_${VER}_amd64.deb"
+          ! dpkg-deb -f "dist-deb/ayaz-de-rust_${VER}_amd64.deb" Depends | grep -Ei "webkit|tauri|gtk"
+
+      - name: DEB Artifact Yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ayaz-de-rust-deb-amd64
+          path: dist-deb/*
+          retention-days: 14
