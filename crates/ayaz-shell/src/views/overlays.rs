@@ -61,6 +61,7 @@ fn place_overlay<'a>(
                 container(card)
                     .width(Length::Fill)
                     .height(Length::Fill)
+                    .center_y(Length::Fill)
                     .padding(Padding {
                         top: 12.0,
                         right: 12.0,
@@ -320,7 +321,7 @@ fn start_menu_card(state: &AyazShell, palette: AyazPalette) -> Element<'_, Messa
             bottom: 0.0,
             left: 0.0,
         }))
-        .height(Length::Fixed(310.0)),
+        .height(Length::Fixed(352.0)),
         container(
             row![
                 button(

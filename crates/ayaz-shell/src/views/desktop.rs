@@ -48,25 +48,27 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
     ];
 
     let mut icons_col = column![].spacing(10).width(Length::Fixed(92.0));
-    for (id, label, icon_el) in desktop_icons {
-        let selected = state.selected_desktop_icon == Some(id);
-        let btn = button(
-            column![
-                icon_el,
-                text(label)
-                    .size(11)
-                    .align_x(iced::alignment::Horizontal::Center)
-                    .color(palette.text_primary),
-            ]
-            .spacing(6)
-            .align_x(Alignment::Center)
-            .width(Length::Fill),
-        )
-        .width(Length::Fixed(86.0))
-        .padding([8, 4])
-        .style(theme::desktop_icon_button(palette, selected))
-        .on_press(Message::SelectDesktopIcon(id));
-        icons_col = icons_col.push(btn);
+    if show_widgets {
+        for (id, label, icon_el) in desktop_icons {
+            let selected = state.selected_desktop_icon == Some(id);
+            let btn = button(
+                column![
+                    icon_el,
+                    text(label)
+                        .size(11)
+                        .align_x(iced::alignment::Horizontal::Center)
+                        .color(palette.text_primary),
+                ]
+                .spacing(6)
+                .align_x(Alignment::Center)
+                .width(Length::Fill),
+            )
+            .width(Length::Fixed(86.0))
+            .padding([8, 4])
+            .style(theme::desktop_icon_button(palette, selected))
+            .on_press(Message::SelectDesktopIcon(id));
+            icons_col = icons_col.push(btn);
+        }
     }
 
     // Right column desktop widgets matching screenshot 21-42-40 / 22-49-19 (236px width)
@@ -75,7 +77,8 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
         .width(Length::Fixed(236.0))
         .align_x(Alignment::End);
 
-    if state.config.show_clock_widget {
+    let show_widgets = state.visible_windows().is_empty();
+    if show_widgets && state.config.show_clock_widget {
         let clock_card = container(
             column![
                 text(&state.clock_time)
@@ -94,7 +97,7 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
         widgets_col = widgets_col.push(clock_card);
     }
 
-    if state.config.show_weather_widget {
+    if show_widgets && state.config.show_weather_widget {
         let mut wx_col = column![
             row![
                 text("--°").size(40).color(palette.text_primary),
@@ -156,7 +159,7 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
         widgets_col = widgets_col.push(weather_card);
     }
 
-    if state.config.show_memory_widget {
+    if show_widgets && state.config.show_memory_widget {
         let used_pct = state.telemetry.memory.used_percent();
         let bar_color = if used_pct >= 85.0 {
             palette.danger

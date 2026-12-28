@@ -111,6 +111,7 @@ fn kiyi_left_rail(state: &AyazShell, palette: AyazPalette) -> Element<'_, Messag
                 .style(theme::accent_indicator(indicator_color, 2.0)),
             horizontal_space().width(Length::Fixed(5.0)),
             btn,
+            horizontal_space().width(Length::Fixed(8.0)),
         ]
         .align_y(Alignment::Center)
         .width(Length::Fixed(56.0));
@@ -159,8 +160,10 @@ fn kiyi_left_rail(state: &AyazShell, palette: AyazPalette) -> Element<'_, Messag
                     )),
                 horizontal_space().width(Length::Fixed(5.0)),
                 btn,
+                horizontal_space().width(Length::Fixed(8.0)),
             ]
-            .align_y(Alignment::Center),
+            .align_y(Alignment::Center)
+            .width(Length::Fixed(56.0)),
         );
     }
 
@@ -255,10 +258,18 @@ fn kiyi_left_rail(state: &AyazShell, palette: AyazPalette) -> Element<'_, Messag
         .unwrap_or((state.clock_time.as_str(), "00"));
     let status_btn = button(
         column![
-            text(hh).size(12).font(Font::MONOSPACE),
-            text(mm).size(12).font(Font::MONOSPACE),
-            icons::icon(icons::ICO_WIFI, 14.0, palette.text_secondary),
-            icons::icon(icons::ICO_BATTERY, 14.0, palette.text_secondary),
+            container(text(hh).size(12).font(Font::MONOSPACE))
+                .width(Length::Fill)
+                .center_x(Length::Fill),
+            container(text(mm).size(12).font(Font::MONOSPACE))
+                .width(Length::Fill)
+                .center_x(Length::Fill),
+            container(icons::icon(icons::ICO_WIFI, 14.0, palette.text_secondary))
+                .width(Length::Fill)
+                .center_x(Length::Fill),
+            container(icons::icon(icons::ICO_BATTERY, 14.0, palette.text_secondary))
+                .width(Length::Fill)
+                .center_x(Length::Fill),
         ]
         .spacing(4)
         .align_x(Alignment::Center)
@@ -688,10 +699,16 @@ fn civata_waybar(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message
 
     let left_mod = container(
         row![
-            button(assets::logo_img(&state.logo_handle, 14.0))
-                .padding([3, 7])
-                .style(theme::primary_button(palette))
-                .on_press(Message::ToggleOverlay(ActiveOverlay::StartMenu)),
+            button(
+                container(assets::logo_img(&state.logo_handle, 14.0))
+                    .width(Length::Fixed(20.0))
+                    .height(Length::Fixed(18.0))
+                    .center_x(Length::Fill)
+                    .center_y(Length::Fill),
+            )
+            .padding([2, 4])
+            .style(theme::subtle_button(palette))
+            .on_press(Message::ToggleOverlay(ActiveOverlay::StartMenu)),
             ws_row,
             tabs_row,
         ]

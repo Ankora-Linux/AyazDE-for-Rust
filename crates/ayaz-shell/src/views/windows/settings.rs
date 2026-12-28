@@ -90,8 +90,13 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
     };
 
     row![
-        container(scrollable(nav_col))
-            .width(Length::Fixed(218.0))
+        container(scrollable(container(nav_col).padding(Padding {
+            top: 0.0,
+            right: 8.0,
+            bottom: 0.0,
+            left: 0.0,
+        })))
+            .width(Length::Fixed(226.0))
             .height(Length::Fill)
             .padding(10)
             .style(theme::root_container(palette)),
