@@ -19,7 +19,7 @@ const NAV_ITEMS: &[(ActiveView, &[u8])] = &[
 
 pub fn vertical(app: &AyazShell, t: PaletteTokens) -> Element<'_, Message> {
     let mut items = column![]
-        .spacing(8)
+        .spacing(4)
         .align_x(Alignment::Center)
         .width(Length::Fill);
 
@@ -67,9 +67,9 @@ pub fn vertical(app: &AyazShell, t: PaletteTokens) -> Element<'_, Message> {
             .size(11)
             .font(Font::MONOSPACE)
             .color(t.text_primary),
-        text("MB").size(11).color(t.text_muted),
+        text("MB").size(10).color(t.text_muted),
         text(badge)
-            .size(11)
+            .size(10)
             .font(Font::MONOSPACE)
             .color(t.text_secondary),
     ]
@@ -78,7 +78,7 @@ pub fn vertical(app: &AyazShell, t: PaletteTokens) -> Element<'_, Message> {
 
     container(
         column![items, vertical_space(), foot]
-            .padding([12, 4])
+            .padding([10, 4])
             .align_x(Alignment::Center)
             .height(Length::Fill),
     )

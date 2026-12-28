@@ -64,7 +64,7 @@ fn main() -> ExitCode {
     let result = iced::application(AyazShell::title, AyazShell::update, AyazShell::view)
         .theme(AyazShell::theme)
         .subscription(AyazShell::subscription)
-        .window_size(Size::new(1280.0, 720.0))
+        .window_size(Size::new(1240.0, 680.0))
         .antialiasing(true)
         .run_with(move || AyazShell::new(opts));
 
