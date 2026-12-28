@@ -1,0 +1,16 @@
+[package]
+name = "ayaz-native-shell"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pure-Rust native desktop shell for Ankora Linux (zero WebKit, zero Tauri)"
+
+[[bin]]
+name = "ayaz-de-native"
+path = "src/main.rs"
+
+[dependencies]
+ayaz-sys = { path = "../ayaz-sys" }
+iced = { version = "0.13.1", default-features = false, features = ["tiny-skia", "fira-sans", "tokio", "svg"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }

@@ -1,0 +1,15 @@
+[package]
+name = "ayaz-ctl-rs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pure-Rust system control CLI for AyazDE"
+
+[[bin]]
+name = "ayaz-sys-ctl"
+path = "src/main.rs"
+
+[dependencies]
+ayaz-sys = { path = "../ayaz-sys" }
+serde_json = "1.0"

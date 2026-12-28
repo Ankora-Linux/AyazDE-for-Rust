@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=AyazDE (Rust)
+Comment=Ankora Linux saf Rust masaustu ortami (WebView yok)
+Exec=/usr/bin/ayaz-rust-session
+Type=Application
+DesktopNames=AyazRust;Openbox
