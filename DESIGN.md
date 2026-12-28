@@ -1,43 +1,39 @@
 # DESIGN.md: AyazDE for Rust tasarım yönü
 
-> Design Read: sistem arayüzü, düzenli masaüstü kullanıcıları için; sakin ama canlı Kıyı görsel dili. Dial: **ENERGY 2 / RHYTHM 2 / MOTION 1**.
+> Design Read: masaüstü işletim sistemi kabuğu, günlük Ankora Linux kullanıcıları için; orijinal web tabanlı AyazDE ile birebir aynı 6 yüz, 8 tema, fotoğraf duvar kâğıdı ve simge dili. Dial: **ENERGY 2 / RHYTHM 2 / MOTION 1**.
 
-AyazDE, Ankora Linux'un yerel Rust masaüstü ortamıdır. Gösteriş yerine gün boyu okunabilirlik, klavye erişilebilirliği ve düşük kaynak tüketimi hedeflenir.
+AyazDE for Rust, WebKitGTK, Tauri ve JavaScript olmadan saf Rust (`iced 0.13` + `tiny-skia`) ile çalışan masaüstü ortamıdır.
 
-## Palet (WCAG AA doğrulamalı, >= 4.5:1)
+## 6 Arayüz Yüzü (Faces)
 
-Tek vurgu rengi: `#2563eb` (hover `#1d4ed8`). Her metin ve durum rengi üç yüzeyde de (`bg`, `panel`, `surface`) en az `4.5:1` kontrast sağlar ve birim testlerle denetlenir.
+1. **Kıyı (`5`, varsayılan):** Sol `56 px` dikey raf veya alt `52 px` yatay çubuk. Üstte dairesel Ankora Başlat düğmesi, ortada gerçek ikonlu uygulamalar ve `3 px` aktif göstergesi, altta ChromeOS durum yığını (medya, bildirim `16/16/6/6`, takvim günü, iki satırlı saat ve Wi-Fi/pil `8/8/20/20`).
+2. **Arduvaz (`default`):** Alt ortada yüzen `999 px` hap ve sağ altta yüzen durum kapsülü.
+3. **Bakır (`2`):** Sıcak grafit yüzeyler, `12 px` köşeli alt ikili yüzen kapsül ve mat bakır vurgu.
+4. **Bostan (`3`):** Üstte `32 px` menü çubuğu (etkin pencere, `Uygulamalar`, `Dosyalar`, `Ayarlar`, ortalanmış tarih/saat) ve altta ortalanmış yüzen dock.
+5. **Cıvata (`8`):** Üstte `34 px` 3 modüllü teknik Waybar şeridi (`1..4` çalışma alanı düğmeleri, pencere sekmeleri, ortalanmış saat) ve `1.5 px` keskin siyah kenarlık.
+6. **Klasik 4.7 (`legacy`):** Tam genişlik `44 px` alt görev çubuğu.
 
-| Rol | Koyu (Kıyı) | Açık (Kıyı) |
-| :--- | :--- | :--- |
-| Zemin (`bg`) | `#13141b` | `#ffffff` |
-| Panel (`panel`) | `#1b1c26` | `#f8fafc` |
-| Yüzey (`surface`) | `#242533` | `#f1f5f9` |
-| Yüzey hover | `#2d2f40` | `#e2e8f0` |
-| Metin (birincil / ikincil / soluk) | `#f5f6fa` / `#a3a6be` / `#9597b6` | `#0f172a` / `#475569` / `#5a687d` |
-| Başarı / Uyarı / Hata | `#4ade80` / `#f59e0b` / `#f87171` | `#166534` / `#9a3412` / `#b91c1c` |
-| Yıkıcı onay dolgusu | `#dc2626` | `#b91c1c` |
+## 8 Tema Paketi (WCAG AA >= 4.5:1)
 
-## Yerleşim ve İmza Ayrıntı
+- `Kıyı Koyu` (`#12141a` / `#2563eb`) ve `Kıyı Açık` (`#f2f5f9` / `#2563eb`)
+- `Arduvaz Koyu` (`#1c1c1e` / `#0369a1`) ve `Arduvaz Açık` (`#eae7df` / `#b4411b`)
+- `Bakır` (`#201f1e` / `#a94b14`)
+- `Bostan` (`#eef1e2` / `#2f6126`)
+- `Cıvata` (`#f6f5ef` / `#1d4ed8`)
+- `Klasik 4.7` (`#13141b` / `#2563eb`)
 
-- 4 px boşluk ızgarası (`4, 8, 12, 16, 20, 24`).
-- İç içe köşe yarıçapları: rozet ve tuş başlığı `6 px`, düğme ve satır `8 px`, giriş ve raf düğmesi `10 px`, kart `12 px`.
-- Kıyı rafı: sol dikey modda `56 px`, alt yatay modda `52 px`.
-- İmza ayrıntı: etkin sekmenin yanında `3 px` mavi vurgu çubuğu.
-- 920 px altında tek sütunlu sıkışık düzene geçer.
-- Parlama (glow), çok renkli degrade ve renkli emoji yok.
+Her tema paketi `bg`, `panel` ve `surface` yüzeyleri ile düğme dolguları üzerinde `>= 4.5:1` kontrast oranını birim testlerle doğrular.
 
-## İkonlar ve Tipografi
+## Görsel Varlıklar ve İkonlar
 
-- 25 adet monokrom SVG ikon (`viewBox="0 0 24 24"`, `stroke-width="1.8"`, `currentColor`).
-- Arayüz metinleri `Fira Sans`, sayısal veriler, dosya yolları ve servis adları monospace.
+- 6 orijinal fotoğraf duvar kâğıdı (`wallpaper-arduvaz.jpg`, `wallpaper-arduvaz-acik.jpg`, `wallpaper-bakir.jpg`, `wallpaper-bostan.jpg`, `wallpaper-civata.jpg`, `wallpaper-kobalt.jpg`), `build.rs` ile gömülü veya `/usr/share/ankora/wallpapers/` üzerinden okunur.
+- 16 orijinal Papirus/Ankora Linux SVG ikonu + `logo.png` ve `ankora-store.png`.
+- 58 monokrom `1.8 px` çizgi kalınlığında kabuk SVG ikonu (`viewBox="0 0 24 24"`, sıfır emoji).
+- Tipografi: `Fira Sans` arayüz metinleri, monospace ise sayısal telemetri, saat, yol, servis ve uçbirim çıktıları.
 
-## Klavye Kısayolları
+## Kabuk Katmanları ve Pencereler
 
-- `Ctrl+1..4`: Başlatıcı, Dosyalar, Sistem ve Bellek, Ayarlar
-- `Ctrl+K`: Başlatıcı aramasına odaklan (`Enter` ilk eşleşmeyi açar)
-- `Ctrl+Q`: Hızlı Ayarlar çekmecesi
-- `Ctrl+T`: Koyu / açık tema değişimi
-- `Ctrl+R`: Sistem ve ekran verilerini yenile
-- `Alt+Yukarı`: Dosyalarda üst dizine çık
-- `Esc`: Önce güç onayını, sonra Hızlı Ayarları, bildirim şeridini veya etkin filtreyi kapatır
+- Masaüstü simgeleri (sol sütun) ve 3 masaüstü widget'ı (Saat, Hava Durumu, Bellek; sağ sütun `236 px`).
+- Çoklu pencere yöneticisi (`Normal`, `LeftHalf`, `RightHalf`, `Maximized`, küçültme, 4 çalışma alanı).
+- Açılır paneller: Başlat Menüsü (9 kategori, 2 sütunlu kartlar, 4 hızlı araç, profil + güç onayı), Hızlı Ayarlar (7 kutucuk, ses/parlaklık sürgüleri), Bildirim Merkezi, Takvim (gerçek `chrono` ay ızgarası), Komut Merkezi, Pencere Değiştirici, AI Mini Balon, Snap Layouts, Sağ Tık Menüsü ve Kilit Ekranı.
+- Dahili pencereler: Dosyalar, Sistem Ayarları (16 sekme), Ankora Karşılayıcı (5 adım), Görev Yöneticisi, Yazılım Mağazası, Güvenli Uçbirim, Not Defteri, Hesap Makinesi, Ankora AI, Güncelleyici, Oyun Merkezi, Web Mağazası, Telefon Bağlantısı ve Sistem Rehberi.

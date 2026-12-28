@@ -1,4 +1,4 @@
-use ayaz_core::{ThemeMode, ThemePreset};
+use ayaz_core::ThemePreset;
 use iced::border::Radius;
 use iced::theme::Palette;
 use iced::widget::{button, container, progress_bar, slider, text_input};
@@ -35,13 +35,6 @@ pub struct AyazPalette {
 }
 
 impl AyazPalette {
-    pub fn from_mode(mode: ThemeMode) -> Self {
-        match mode {
-            ThemeMode::Dark => Self::from_preset(ThemePreset::KiyiDark),
-            ThemeMode::Light => Self::from_preset(ThemePreset::KiyiLight),
-        }
-    }
-
     pub fn from_preset(preset: ThemePreset) -> Self {
         match preset {
             ThemePreset::KiyiDark => Self {
