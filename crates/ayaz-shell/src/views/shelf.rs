@@ -5,7 +5,7 @@ use ayaz_core::ShelfEdge;
 use iced::widget::{
     button, column, container, horizontal_space, row, text, tooltip, vertical_space,
 };
-use iced::{Alignment, Color, Element, Font, Length};
+use iced::{Alignment, Color, Element, Font, Length, Padding};
 
 pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
     let nav_items: [(&'static [u8], &'static str, &'static str, ActiveView); 4] = [
@@ -26,7 +26,12 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
         ShelfEdge::Left => {
             let mut col = column![]
                 .spacing(8)
-                .padding([12, 0])
+                .padding(Padding {
+                    top: 12.0,
+                    right: 0.0,
+                    bottom: 12.0,
+                    left: 0.0,
+                })
                 .align_x(Alignment::Center)
                 .width(Length::Fixed(56.0))
                 .height(Length::Fill);
@@ -90,10 +95,11 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
             let ram_btn = button(
                 container(
                     text(format!("{}M", state.telemetry.memory.used_mb))
-                        .size(11)
+                        .size(10)
                         .font(Font::MONOSPACE)
                         .color(ram_color),
                 )
+                .width(Length::Fill)
                 .center_x(Length::Fill),
             )
             .width(Length::Fixed(48.0))
@@ -105,7 +111,9 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
             .on_press(Message::SwitchView(ActiveView::Monitor));
 
             let ram_tip = tooltip(
-                ram_btn,
+                container(ram_btn)
+                    .width(Length::Fixed(56.0))
+                    .center_x(Length::Fill),
                 container(
                     text(format!(
                         "Sistem RAM: {} / {} MB",
@@ -129,9 +137,9 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
 
             let quick_btn = button(
                 column![
-                    text(hh).size(12).font(Font::MONOSPACE),
+                    text(hh).size(11).font(Font::MONOSPACE),
                     text(mm)
-                        .size(12)
+                        .size(11)
                         .font(Font::MONOSPACE)
                         .color(palette.text_secondary),
                     icons::icon(
@@ -144,6 +152,7 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
                         },
                     ),
                 ]
+                .width(Length::Fill)
                 .align_x(Alignment::Center)
                 .spacing(2),
             )
@@ -153,7 +162,9 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
             .on_press(Message::ToggleQuickSettings);
 
             let quick_tip = tooltip(
-                quick_btn,
+                container(quick_btn)
+                    .width(Length::Fixed(56.0))
+                    .center_x(Length::Fill),
                 container(
                     text(format!("Hızlı Ayarlar (Ctrl+Q) · {}", state.clock_date))
                         .size(12)

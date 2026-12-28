@@ -117,13 +117,16 @@ pub struct AyazShell {
     pub status_notice: Option<(NoticeTone, String)>,
     pub pending_power_confirm: Option<PowerAction>,
     pub exit_after_ms: Option<u64>,
+    persist_config: bool,
     collector: TelemetryCollector,
 }
 
 impl AyazShell {
     #[cfg(test)]
     pub fn init() -> Self {
-        Self::init_with_options(StartupOptions::default())
+        let mut shell = Self::init_with_options(StartupOptions::default());
+        shell.persist_config = false;
+        shell
     }
 
     pub fn init_with_options(opts: StartupOptions) -> Self {
@@ -170,6 +173,7 @@ impl AyazShell {
             status_notice: None,
             pending_power_confirm: None,
             exit_after_ms: opts.exit_after_ms,
+            persist_config: true,
             collector,
         }
     }
@@ -332,7 +336,7 @@ impl AyazShell {
             }
             Message::ToggleHiddenFiles => {
                 self.config.show_hidden_files = !self.config.show_hidden_files;
-                let _ = self.config.save();
+                self.save_config();
                 self.reload_files();
                 Task::none()
             }
@@ -367,17 +371,17 @@ impl AyazShell {
             }
             Message::ToggleTheme => {
                 self.config.theme = self.config.theme.toggle();
-                let _ = self.config.save();
+                self.save_config();
                 Task::none()
             }
             Message::ToggleShelfEdge => {
                 self.config.shelf_edge = self.config.shelf_edge.toggle();
-                let _ = self.config.save();
+                self.save_config();
                 Task::none()
             }
             Message::SetRamBudget(mb) => {
                 self.config.ram_budget_mb = clamp_ram_budget(mb);
-                let _ = self.config.save();
+                self.save_config();
                 self.set_notice(
                     NoticeTone::Info,
                     format!("Bellek bütçesi {} MB olarak ayarlandı", self.config.ram_budget_mb),
@@ -433,6 +437,12 @@ impl AyazShell {
                 Task::none()
             }
             Message::AutoExit => iced::exit(),
+        }
+    }
+
+    fn save_config(&self) {
+        if self.persist_config {
+            let _ = self.config.save();
         }
     }
 

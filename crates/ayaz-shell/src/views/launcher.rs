@@ -2,7 +2,7 @@ use crate::icons;
 use crate::state::{launcher_search_id, AyazShell, Message};
 use crate::theme::{self, AyazPalette};
 use iced::widget::{button, column, container, horizontal_space, row, scrollable, text, text_input};
-use iced::{Alignment, Element, Font, Length};
+use iced::{Alignment, Element, Font, Length, Padding};
 
 const CATEGORIES: [&str; 7] = [
     "Tümü",
@@ -73,7 +73,15 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
     }
 
     let filtered = state.filtered_apps();
-    let mut app_list = column![].spacing(12).width(Length::Fill);
+    let mut app_list = column![]
+        .spacing(12)
+        .padding(Padding {
+            top: 0.0,
+            right: 12.0,
+            bottom: 0.0,
+            left: 0.0,
+        })
+        .width(Length::Fill);
 
     if filtered.is_empty() {
         app_list = app_list.push(

@@ -4,7 +4,7 @@ use crate::theme::{self, AyazPalette};
 use iced::widget::{
     button, column, container, horizontal_space, progress_bar, row, scrollable, text, text_input,
 };
-use iced::{Alignment, Color, Element, Font, Length};
+use iced::{Alignment, Color, Element, Font, Length, Padding};
 
 pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
     let t = &state.telemetry;
@@ -154,7 +154,15 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
         .size(13)
         .style(theme::search_input(palette));
 
-    let mut svc_col = column![].spacing(6).width(Length::Fill);
+    let mut svc_col = column![]
+        .spacing(6)
+        .padding(Padding {
+            top: 0.0,
+            right: 12.0,
+            bottom: 0.0,
+            left: 0.0,
+        })
+        .width(Length::Fill);
     if state.services.is_empty() {
         svc_col = svc_col.push(
             container(

@@ -3,7 +3,7 @@ use crate::state::{AyazShell, Message};
 use crate::theme::{self, AyazPalette};
 use ayaz_core::FileManager;
 use iced::widget::{button, column, container, horizontal_space, row, scrollable, text, text_input};
-use iced::{Alignment, Element, Font, Length};
+use iced::{Alignment, Element, Font, Length, Padding};
 
 pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
     let eye_icon = if state.config.show_hidden_files {
@@ -71,7 +71,7 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
     let crumbs = FileManager::breadcrumbs(&state.current_dir);
     let mut crumb_row = row![].spacing(4).align_y(Alignment::Center);
     for (idx, (label, path)) in crumbs.into_iter().enumerate() {
-        if idx > 0 {
+        if idx > 1 {
             crumb_row = crumb_row.push(text("/").size(12).color(palette.text_muted));
         }
         let is_current = path == state.current_dir;
@@ -215,7 +215,15 @@ pub fn view(state: &AyazShell, palette: AyazPalette) -> Element<'_, Message> {
     }
 
     let filtered_entries = state.filtered_files();
-    let mut list_col = column![].spacing(4).width(Length::Fill);
+    let mut list_col = column![]
+        .spacing(4)
+        .padding(Padding {
+            top: 0.0,
+            right: 12.0,
+            bottom: 0.0,
+            left: 0.0,
+        })
+        .width(Length::Fill);
 
     if state.files.is_empty() {
         list_col = list_col.push(
