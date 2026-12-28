@@ -1,16 +1,18 @@
+use crate::assets::ALL_APP_SVGS;
 use crate::icons::ALL_ICONS;
 use crate::state::{
-    ActiveView, AyazShell, Message, NoticeTone, ServiceFilter, COMPACT_WIDTH_THRESHOLD,
+    eval_simple_expr, ActiveOverlay, AyazShell, Message, NoticeTone, ServiceFilter, SnapZone,
+    StartCategory, WindowId, COMPACT_WIDTH_THRESHOLD,
 };
 use crate::theme::{contrast_ratio, AyazPalette};
-use ayaz_core::{FileEntry, PowerAction, ServiceInfo, ShelfEdge, ThemeMode};
+use ayaz_core::{FaceId, FileEntry, PowerAction, ServiceInfo, ShelfEdge, ThemePreset};
 use iced::Size;
 use std::path::PathBuf;
 
 #[test]
-fn wcag_aa_contrast_dark_and_light_all_pass() {
-    for mode in [ThemeMode::Dark, ThemeMode::Light] {
-        let p = AyazPalette::from_mode(mode);
+fn wcag_aa_contrast_all_8_theme_presets_pass() {
+    for preset in ThemePreset::ALL {
+        let p = AyazPalette::from_preset(preset);
         for (bg_name, bg) in [("bg", p.bg), ("panel", p.panel), ("surface", p.surface)] {
             for (fg_name, fg) in [
                 ("text_primary", p.text_primary),
@@ -23,65 +25,95 @@ fn wcag_aa_contrast_dark_and_light_all_pass() {
                 let ratio = contrast_ratio(fg, bg);
                 assert!(
                     ratio >= 4.5,
-                    "{mode:?} {fg_name} on {bg_name} failed WCAG AA: {ratio:.2}"
+                    "{preset:?} {fg_name} on {bg_name} failed WCAG AA: {ratio:.2}"
                 );
             }
         }
         assert!(
             contrast_ratio(p.accent_text, p.accent) >= 4.5,
-            "{mode:?} accent_text on accent failed WCAG AA"
+            "{preset:?} accent_text on accent failed WCAG AA"
         );
         assert!(
             contrast_ratio(p.accent_text, p.accent_hover) >= 4.5,
-            "{mode:?} accent_text on accent_hover failed WCAG AA"
+            "{preset:?} accent_text on accent_hover failed WCAG AA"
         );
         assert!(
             contrast_ratio(p.accent_text, p.danger_fill) >= 4.5,
-            "{mode:?} accent_text on danger_fill failed WCAG AA"
+            "{preset:?} accent_text on danger_fill failed WCAG AA"
         );
     }
 }
 
 #[test]
-fn escape_priority_chain_works() {
+fn all_6_faces_sync_theme_and_wallpaper() {
     let mut shell = AyazShell::init();
-    shell.search_query = "term".to_string();
+    for face in FaceId::ALL {
+        let _ = shell.handle(Message::SetFace(face));
+        assert_eq!(shell.config.face, face);
+        let expected_preset = ThemePreset::default_for_face(face);
+        assert_eq!(shell.config.theme_preset, expected_preset);
+        assert_eq!(shell.config.wallpaper, expected_preset.default_wallpaper());
+    }
+}
+
+#[test]
+fn multi_window_lifecycle_and_workspaces_work() {
+    let mut shell = AyazShell::init();
+    let _ = shell.handle(Message::OpenWindow(WindowId::Files));
+    let _ = shell.handle(Message::OpenWindow(WindowId::Settings));
+    assert_eq!(shell.open_windows.len(), 2);
+    assert_eq!(shell.focused_window_id(), Some(WindowId::Settings));
+
+    let _ = shell.handle(Message::FocusWindow(WindowId::Files));
+    assert_eq!(shell.focused_window_id(), Some(WindowId::Files));
+
+    let _ = shell.handle(Message::SnapWindow(WindowId::Files, SnapZone::LeftHalf));
+    let win = shell
+        .open_windows
+        .iter()
+        .find(|w| w.id == WindowId::Files)
+        .unwrap();
+    assert_eq!(win.snap, SnapZone::LeftHalf);
+
+    let _ = shell.handle(Message::MinimizeWindow(WindowId::Files));
+    assert_eq!(shell.focused_window_id(), Some(WindowId::Settings));
+
+    let _ = shell.handle(Message::SwitchWorkspace(2));
+    assert!(shell.visible_windows().is_empty());
+
+    let _ = shell.handle(Message::SwitchWorkspace(1));
+    assert_eq!(shell.visible_windows().len(), 1);
+
+    let _ = shell.handle(Message::CloseWindow(WindowId::Settings));
+    assert!(!shell.is_window_open(WindowId::Settings));
+}
+
+#[test]
+fn escape_priority_chain_and_power_confirm_work() {
+    let mut shell = AyazShell::init();
     shell.status_notice = Some((NoticeTone::Info, "Hazır".to_string()));
-    shell.quick_settings_open = true;
+    shell.active_overlay = ActiveOverlay::StartMenu;
     shell.pending_power_confirm = Some(PowerAction::PowerOff);
 
     let _ = shell.handle(Message::KeyboardEscape);
     assert_eq!(shell.pending_power_confirm, None);
-    assert!(shell.quick_settings_open);
+    assert_eq!(shell.active_overlay, ActiveOverlay::StartMenu);
 
     let _ = shell.handle(Message::KeyboardEscape);
-    assert!(!shell.quick_settings_open);
+    assert_eq!(shell.active_overlay, ActiveOverlay::None);
     assert!(shell.status_notice.is_some());
 
     let _ = shell.handle(Message::KeyboardEscape);
     assert!(shell.status_notice.is_none());
-    assert_eq!(shell.search_query, "term");
-
-    let _ = shell.handle(Message::KeyboardEscape);
-    assert!(shell.search_query.is_empty());
-}
-
-#[test]
-fn power_confirmation_guards_destructive_actions() {
-    let mut shell = AyazShell::init();
-    let _ = shell.handle(Message::RequestPower(PowerAction::PowerOff));
-    assert_eq!(shell.pending_power_confirm, Some(PowerAction::PowerOff));
-    assert!(shell.quick_settings_open);
-
-    let _ = shell.handle(Message::CancelPower);
-    assert_eq!(shell.pending_power_confirm, None);
 
     let _ = shell.handle(Message::RequestPower(PowerAction::Reboot));
     assert_eq!(shell.pending_power_confirm, Some(PowerAction::Reboot));
+    let _ = shell.handle(Message::CancelPower);
+    assert_eq!(shell.pending_power_confirm, None);
 }
 
 #[test]
-fn view_switching_and_search_filtering() {
+fn overlays_filters_calculator_and_lock_work() {
     let mut shell = AyazShell::init();
     shell.files = vec![
         FileEntry {
@@ -112,50 +144,49 @@ fn view_switching_and_search_filtering() {
         },
     ];
 
-    let _ = shell.handle(Message::SearchChanged("zzz-none".to_string()));
-    assert!(shell.filtered_apps().is_empty());
+    let _ = shell.handle(Message::SelectStartCategory(StartCategory::Dev));
+    assert!(!shell.filtered_builtin_apps().is_empty());
 
-    let _ = shell.handle(Message::SelectCategory("Sistem".to_string()));
-    let _ = shell.handle(Message::ClearSearch);
-    assert!(shell.search_query.is_empty());
-    assert_eq!(shell.selected_category, "Tümü");
+    let _ = shell.handle(Message::StartSearchChanged("zzz-none".to_string()));
+    assert!(shell.filtered_builtin_apps().is_empty());
 
     let _ = shell.handle(Message::FileFilterChanged("rapor".to_string()));
     assert_eq!(shell.filtered_files().len(), 1);
-    let _ = shell.handle(Message::ClearFileFilter);
-    assert_eq!(shell.filtered_files().len(), 2);
 
     let _ = shell.handle(Message::SelectServiceStateFilter(ServiceFilter::Failed));
     assert_eq!(shell.filtered_services().len(), 1);
-    let _ = shell.handle(Message::ServiceFilterChanged("network".to_string()));
-    assert!(shell.filtered_services().is_empty());
 
-    let _ = shell.handle(Message::SwitchView(ActiveView::Settings));
-    assert_eq!(shell.active_view, ActiveView::Settings);
-}
+    let _ = shell.handle(Message::ToggleNightLight);
+    assert!(shell.config.night_light);
+    let _ = shell.handle(Message::ToggleDynamicIsland);
+    assert!(shell.config.dynamic_island);
+    let _ = shell.handle(Message::SetShelfEdge(ShelfEdge::Bottom));
+    assert_eq!(shell.config.shelf_edge, ShelfEdge::Bottom);
 
-#[test]
-fn theme_shelf_and_budget_toggles() {
-    let mut shell = AyazShell::init();
-    let initial_theme = shell.config.theme;
-    let initial_shelf = shell.config.shelf_edge;
+    let _ = shell.handle(Message::SetWelcomeStep(3));
+    assert_eq!(shell.welcome_step, 3);
 
-    let _ = shell.handle(Message::ToggleTheme);
-    assert_ne!(shell.config.theme, initial_theme);
-    assert_eq!(shell.config.theme.toggle(), initial_theme);
+    let _ = shell.handle(Message::LockSession);
+    assert!(shell.locked);
+    let _ = shell.handle(Message::UnlockSession);
+    assert!(!shell.locked);
 
-    let _ = shell.handle(Message::ToggleShelfEdge);
-    assert_ne!(shell.config.shelf_edge, initial_shelf);
-    assert_eq!(shell.config.shelf_edge.toggle(), initial_shelf);
+    assert_eq!(eval_simple_expr("12 + 30"), Some(42.0));
+    assert_eq!(eval_simple_expr("10 / 0"), None);
 
-    let _ = shell.handle(Message::SetRamBudget(512));
-    assert_eq!(shell.config.ram_budget_mb, 512);
-    let _ = shell.handle(Message::SetRamBudget(99999));
-    assert_eq!(shell.config.ram_budget_mb, 2048);
+    let _ = shell.handle(Message::CalcPress("9".to_string()));
+    let _ = shell.handle(Message::CalcPress("*".to_string()));
+    let _ = shell.handle(Message::CalcPress("6".to_string()));
+    let _ = shell.handle(Message::CalcPress("=".to_string()));
+    assert_eq!(shell.calc_display, "54");
 
-    // Restore default shelf expectation.
-    shell.config.shelf_edge = ShelfEdge::Left;
-    assert_eq!(shell.config.shelf_edge, ShelfEdge::Left);
+    let _ = shell.handle(Message::ClearNotifications);
+    assert!(shell.notifications.is_empty());
+    assert_eq!(shell.unread_notifs, 0);
+
+    let old_month = shell.calendar_month;
+    let _ = shell.handle(Message::CalendarNextMonth);
+    assert_ne!(shell.calendar_month, old_month);
 }
 
 #[test]
@@ -174,7 +205,7 @@ fn responsive_breakpoint_detection() {
 }
 
 #[test]
-fn all_svg_icons_are_valid_monochrome_1_8_stroke() {
+fn all_svg_icons_and_linux_assets_are_safe() {
     for (name, raw) in ALL_ICONS {
         let svg = std::str::from_utf8(raw).expect("valid utf-8 svg");
         assert!(svg.starts_with("<svg"), "{name} must start with <svg");
@@ -187,6 +218,17 @@ fn all_svg_icons_are_valid_monochrome_1_8_stroke() {
             "{name} missing 1.8 stroke width"
         );
         let lower = svg.to_ascii_lowercase();
+        assert!(!lower.contains("<script"), "{name} must not contain script");
+        assert!(
+            !lower.contains("javascript:"),
+            "{name} must not contain javascript:"
+        );
+    }
+
+    for (name, raw) in ALL_APP_SVGS {
+        let svg = std::str::from_utf8(raw).expect("valid utf-8 linux svg");
+        let lower = svg.to_ascii_lowercase();
+        assert!(lower.contains("<svg"), "{name} must contain <svg");
         assert!(!lower.contains("<script"), "{name} must not contain script");
         assert!(
             !lower.contains("javascript:"),

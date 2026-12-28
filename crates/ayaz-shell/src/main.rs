@@ -1,3 +1,4 @@
+mod assets;
 mod icons;
 mod state;
 mod theme;
@@ -6,12 +7,12 @@ mod views;
 #[cfg(test)]
 mod tests;
 
-use ayaz_core::{ShelfEdge, ThemeMode};
+use ayaz_core::{FaceId, ShelfEdge, ThemePreset};
 use iced::keyboard::{self, key::Named, Key, Modifiers};
-use iced::widget::{button, column, container, horizontal_space, row, text};
+use iced::widget::{button, column, container, horizontal_space, row, stack, text};
 use iced::window;
-use iced::{Alignment, Element, Length, Subscription, Task, Theme};
-use state::{ActiveView, AyazShell, Message, NoticeTone, StartupOptions};
+use iced::{Alignment, Element, Length, Padding, Subscription, Task, Theme};
+use state::{ActiveOverlay, AyazShell, Message, NoticeTone, SettingsPane, StartupOptions, WindowId};
 use std::time::Duration;
 use theme::AyazPalette;
 
@@ -35,19 +36,15 @@ fn parse_cli_options(args: &[String]) -> StartupOptions {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--view" => {
+            "--face" => {
                 if let Some(val) = args.get(i + 1) {
-                    opts.initial_view = ActiveView::from_cli(val);
+                    opts.initial_face = FaceId::from_cli(val);
                     i += 1;
                 }
             }
             "--theme" => {
                 if let Some(val) = args.get(i + 1) {
-                    opts.initial_theme = match val.to_ascii_lowercase().as_str() {
-                        "dark" => Some(ThemeMode::Dark),
-                        "light" => Some(ThemeMode::Light),
-                        _ => None,
-                    };
+                    opts.initial_theme = ThemePreset::from_cli(val);
                     i += 1;
                 }
             }
@@ -61,8 +58,36 @@ fn parse_cli_options(args: &[String]) -> StartupOptions {
                     i += 1;
                 }
             }
+            "--open" | "--view" => {
+                if let Some(val) = args.get(i + 1) {
+                    if val.eq_ignore_ascii_case("launcher") {
+                        opts.initial_overlay = Some(ActiveOverlay::StartMenu);
+                    } else {
+                        opts.initial_window = WindowId::from_cli(val);
+                    }
+                    i += 1;
+                }
+            }
+            "--settings-pane" => {
+                if let Some(val) = args.get(i + 1) {
+                    opts.initial_settings_pane = SettingsPane::from_cli(val);
+                    i += 1;
+                }
+            }
+            "--overlay" => {
+                if let Some(val) = args.get(i + 1) {
+                    opts.initial_overlay = ActiveOverlay::from_cli(val);
+                    i += 1;
+                }
+            }
             "--quick-settings" => {
-                opts.open_quick_settings = true;
+                opts.initial_overlay = Some(ActiveOverlay::QuickSettings);
+            }
+            "--lock" => {
+                opts.initial_lock = true;
+            }
+            "--dynamic-island" => {
+                opts.initial_dynamic_island = Some(true);
             }
             "--exit-after-ms" => {
                 if let Some(val) = args.get(i + 1) {
@@ -84,10 +109,14 @@ fn run_smoke_test() {
     println!("AyazDE-for-Rust duman testi basarili.");
     println!("  OS         : {}", shell.telemetry.os_name);
     println!("  Init       : {}", shell.telemetry.init_system);
+    println!("  Face       : {}", shell.config.face.label());
+    println!("  Theme      : {}", shell.config.theme_preset.label());
     println!("  Apps       : {}", shell.apps.len());
+    println!("  Store      : {}", shell.store_items.len());
     println!("  Drives     : {}", shell.drives.len());
     println!("  Monitors   : {}", shell.monitors.len());
     println!("  Services   : {}", shell.services.len());
+    println!("  Processes  : {}", shell.processes.len());
     println!(
         "  System RAM : {} / {} MB",
         shell.telemetry.memory.used_mb, shell.telemetry.memory.total_mb
@@ -96,13 +125,10 @@ fn run_smoke_test() {
 }
 
 fn title(state: &AyazShell) -> String {
-    let section = match state.active_view {
-        ActiveView::Launcher => "Başlatıcı",
-        ActiveView::Files => "Dosyalar",
-        ActiveView::Monitor => "Sistem ve Bellek",
-        ActiveView::Settings => "Ayarlar",
-    };
-    format!("AyazDE · {section}")
+    match state.focused_window_id() {
+        Some(win) => format!("AyazDE · {}", win.title()),
+        None => format!("AyazDE · {}", state.config.face.label()),
+    }
 }
 
 fn update(state: &mut AyazShell, message: Message) -> Task<Message> {
@@ -114,6 +140,18 @@ fn handle_key_press(key: Key, modifiers: Modifiers) -> Option<Message> {
         return Some(Message::KeyboardEscape);
     }
 
+    if matches!(key, Key::Named(Named::Space)) && modifiers.control() {
+        return Some(Message::ToggleOverlay(ActiveOverlay::StartMenu));
+    }
+
+    if matches!(key, Key::Named(Named::Space)) && modifiers.alt() {
+        return Some(Message::ToggleOverlay(ActiveOverlay::CommandPalette));
+    }
+
+    if matches!(key, Key::Named(Named::Tab)) && modifiers.alt() {
+        return Some(Message::ToggleOverlay(ActiveOverlay::WindowSwitcher));
+    }
+
     if modifiers.alt() && matches!(key, Key::Named(Named::ArrowUp)) {
         return Some(Message::NavigateParent);
     }
@@ -121,13 +159,14 @@ fn handle_key_press(key: Key, modifiers: Modifiers) -> Option<Message> {
     if modifiers.control() {
         if let Key::Character(ref ch) = key {
             return match ch.as_str().to_ascii_lowercase().as_str() {
-                "1" => Some(Message::SwitchView(ActiveView::Launcher)),
-                "2" => Some(Message::SwitchView(ActiveView::Files)),
-                "3" => Some(Message::SwitchView(ActiveView::Monitor)),
-                "4" => Some(Message::SwitchView(ActiveView::Settings)),
-                "k" => Some(Message::FocusSearch),
-                "q" => Some(Message::ToggleQuickSettings),
+                "1" => Some(Message::SwitchWorkspace(1)),
+                "2" => Some(Message::SwitchWorkspace(2)),
+                "3" => Some(Message::SwitchWorkspace(3)),
+                "4" => Some(Message::SwitchWorkspace(4)),
+                "k" => Some(Message::ToggleOverlay(ActiveOverlay::CommandPalette)),
+                "q" => Some(Message::ToggleOverlay(ActiveOverlay::QuickSettings)),
                 "t" => Some(Message::ToggleTheme),
+                "l" => Some(Message::LockSession),
                 "r" => Some(Message::RefreshSystem),
                 _ => None,
             };
@@ -152,106 +191,86 @@ fn subscription(state: &AyazShell) -> Subscription<Message> {
 }
 
 fn app_theme(state: &AyazShell) -> Theme {
-    AyazPalette::iced_theme(state.config.theme)
-}
-
-fn v_hairline(palette: AyazPalette) -> Element<'static, Message> {
-    container(text(""))
-        .width(Length::Fixed(1.0))
-        .height(Length::Fill)
-        .style(theme::hairline_container(palette))
-        .into()
-}
-
-fn h_hairline(palette: AyazPalette) -> Element<'static, Message> {
-    container(text(""))
-        .width(Length::Fill)
-        .height(Length::Fixed(1.0))
-        .style(theme::hairline_container(palette))
-        .into()
+    AyazPalette::iced_theme(state.config.theme_preset)
 }
 
 fn view(state: &AyazShell) -> Element<'_, Message> {
-    let palette = AyazPalette::from_mode(state.config.theme);
+    let palette = AyazPalette::from_preset(state.config.theme_preset);
+    let mut layers: Vec<Element<'_, Message>> = Vec::new();
 
-    let main_body = match state.active_view {
-        ActiveView::Launcher => views::launcher::view(state, palette),
-        ActiveView::Files => views::files::view(state, palette),
-        ActiveView::Monitor => views::monitor::view(state, palette),
-        ActiveView::Settings => views::settings::view(state, palette),
-    };
+    // 1. Desktop wallpaper + icons + 3 widgets + AI bubble
+    layers.push(views::desktop::view(state, palette));
 
-    let mut content_col = column![]
-        .spacing(16)
-        .width(Length::Fill)
-        .height(Length::Fill);
+    // 2. Floating multi-window stack
+    for win_el in views::window_frame::render_windows(state, palette) {
+        layers.push(win_el);
+    }
 
+    // 3. Active Face chrome (Kıyı / Arduvaz / Bakır / Bostan / Cıvata / Klasik) + Dynamic Island
+    layers.push(views::chrome::view(state, palette));
+
+    // 4. Active Overlay popover (Start / QS / Notifs / Calendar / Command / Switcher / Snap / Context)
+    if let Some(ov) = views::overlays::view(state, palette) {
+        layers.push(ov);
+    }
+
+    // 5. Status toast banner
     if let Some((tone, notice)) = &state.status_notice {
         let (ico_bytes, ico_color) = match tone {
             NoticeTone::Info => (icons::ICO_CHECK, palette.success),
             NoticeTone::Error => (icons::ICO_ALERT, palette.danger),
         };
-        let banner = container(
+        let toast = container(
             row![
-                icons::icon(ico_bytes, 16.0, ico_color),
-                text(notice).size(13).color(palette.text_primary),
-                horizontal_space(),
-                button(
-                    row![
-                        icons::icon(icons::ICO_CLOSE, 14.0, palette.text_secondary),
-                        text("Kapat").size(12),
-                    ]
-                    .spacing(4)
-                    .align_y(Alignment::Center),
-                )
-                .padding([4, 10])
-                .style(theme::subtle_button(palette))
-                .on_press(Message::DismissNotice),
+                icons::icon(ico_bytes, 15.0, ico_color),
+                text(notice).size(12).color(palette.text_primary),
+                horizontal_space().width(Length::Fixed(8.0)),
+                button(icons::icon(icons::ICO_CLOSE, 13.0, palette.text_secondary))
+                    .padding(3)
+                    .style(theme::ghost_button(palette))
+                    .on_press(Message::DismissNotice),
             ]
             .spacing(8)
             .align_y(Alignment::Center),
         )
         .padding([8, 12])
-        .width(Length::Fill)
-        .style(theme::card_container(palette));
-        content_col = content_col.push(banner);
+        .style(theme::flyout_card(palette, state.is_civata(), 10.0));
+
+        layers.push(
+            column![
+                container(toast)
+                    .width(Length::Fill)
+                    .center_x(Length::Fill)
+                    .padding(Padding {
+                        top: 44.0,
+                        right: 16.0,
+                        bottom: 0.0,
+                        left: 16.0,
+                    }),
+            ]
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into(),
+        );
     }
 
-    content_col = content_col.push(main_body);
+    // 6. Optional night light tint
+    if state.config.night_light {
+        layers.push(
+            container(text(""))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(theme::night_light_tint())
+                .into(),
+        );
+    }
 
-    let pad = if state.is_compact_layout() { 16 } else { 24 };
-    let workspace_inner = container(content_col)
-        .padding(pad)
-        .width(Length::Fill)
-        .height(Length::Fill);
+    // 7. Lock screen
+    if state.locked {
+        layers.push(views::overlays::lock_screen_view(state, palette));
+    }
 
-    let workspace_area: Element<'_, Message> = if state.quick_settings_open {
-        row![
-            workspace_inner,
-            v_hairline(palette),
-            views::quick_settings::view(state, palette),
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
-    } else {
-        workspace_inner.into()
-    };
-
-    let shelf = views::shelf::view(state, palette);
-
-    let shell_layout: Element<'_, Message> = match state.config.shelf_edge {
-        ShelfEdge::Left => row![shelf, v_hairline(palette), workspace_area]
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into(),
-        ShelfEdge::Bottom => column![workspace_area, h_hairline(palette), shelf]
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into(),
-    };
-
-    container(shell_layout)
+    container(stack(layers))
         .width(Length::Fill)
         .height(Length::Fill)
         .style(theme::root_container(palette))

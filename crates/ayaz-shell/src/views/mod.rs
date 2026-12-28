@@ -1,6 +1,5 @@
-pub mod files;
-pub mod launcher;
-pub mod monitor;
-pub mod quick_settings;
-pub mod settings;
-pub mod shelf;
+pub mod chrome;
+pub mod desktop;
+pub mod overlays;
+pub mod window_frame;
+pub mod windows;
