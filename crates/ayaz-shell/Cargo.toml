@@ -13,4 +13,4 @@ gpu = ["iced/wgpu"]
 [dependencies]
 ayaz-core = { path = "../ayaz-core" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-iced = { version = "0.13", default-features = false, features = ["tiny-skia", "tokio"] }
+iced = { version = "0.13", default-features = false, features = ["tiny-skia", "tokio", "svg", "fira-sans"] }

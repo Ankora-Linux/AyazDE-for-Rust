@@ -7,8 +7,8 @@ pub mod system;
 pub mod telemetry;
 
 pub use apps::{AppEntry, AppLauncher};
-pub use config::{AyazConfig, ShelfEdge, ThemeMode};
+pub use config::{clamp_ram_budget, AyazConfig, ShelfEdge, ThemeMode};
 pub use display::{DisplayManager, MonitorInfo};
-pub use files::{DriveInfo, FileEntry, FileManager};
+pub use files::{DriveInfo, FileEntry, FileManager, UserPlace};
 pub use system::{PowerAction, ServiceInfo, SystemController};
 pub use telemetry::{MemoryStats, SystemTelemetry, TelemetryCollector};

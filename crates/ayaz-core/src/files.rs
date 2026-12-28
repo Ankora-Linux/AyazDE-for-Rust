@@ -1,8 +1,15 @@
 use crate::security::{validate_device_name, validate_safe_path};
 use serde::Deserialize;
+use std::collections::HashSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserPlace {
+    pub label: &'static str,
+    pub path: PathBuf,
+}
 
 #[derive(Debug, Clone)]
 pub struct FileEntry {
@@ -36,6 +43,66 @@ pub struct FileManager;
 impl FileManager {
     pub fn home_dir() -> PathBuf {
         dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"))
+    }
+
+    pub fn quick_places() -> Vec<UserPlace> {
+        let home = Self::home_dir();
+        let mut places = vec![UserPlace {
+            label: "Ev",
+            path: home.clone(),
+        }];
+        let mut seen = HashSet::new();
+        seen.insert(home.clone());
+
+        let candidates: [(&'static str, &[&str]); 5] = [
+            ("Masaüstü", &["Masaüstü", "Desktop"]),
+            ("Belgeler", &["Belgeler", "Documents"]),
+            ("İndirilenler", &["İndirilenler", "Downloads"]),
+            ("Resimler", &["Resimler", "Pictures"]),
+            ("Müzik", &["Müzik", "Music"]),
+        ];
+
+        for (label, names) in candidates {
+            for folder in names {
+                let candidate = home.join(folder);
+                if candidate.is_dir() && seen.insert(candidate.clone()) {
+                    places.push(UserPlace {
+                        label,
+                        path: candidate,
+                    });
+                    break;
+                }
+            }
+        }
+        places
+    }
+
+    pub fn breadcrumbs(path: &Path) -> Vec<(String, PathBuf)> {
+        let mut crumbs = Vec::new();
+        let mut acc = PathBuf::new();
+
+        for comp in path.components() {
+            match comp {
+                Component::RootDir => {
+                    acc.push("/");
+                    crumbs.push(("/".to_string(), acc.clone()));
+                }
+                Component::Prefix(prefix) => {
+                    acc.push(prefix.as_os_str());
+                    crumbs.push((prefix.as_os_str().to_string_lossy().to_string(), acc.clone()));
+                }
+                Component::Normal(part) => {
+                    acc.push(part);
+                    crumbs.push((part.to_string_lossy().to_string(), acc.clone()));
+                }
+                Component::CurDir | Component::ParentDir => {}
+            }
+        }
+
+        if crumbs.is_empty() {
+            crumbs.push(("/".to_string(), PathBuf::from("/")));
+        }
+        crumbs
     }
 
     pub fn list_directory(path: &Path, show_hidden: bool) -> Result<Vec<FileEntry>, String> {
@@ -127,7 +194,7 @@ impl FileManager {
             .output()
             .map_err(|e| format!("udisksctl çalıştırılamadı: {e}"))?;
         if out.status.success() {
-            Ok(format!("/dev/{dev} güvenle ayrıldı."))
+            Ok(format!("/dev/{dev} güvenle ayrıldı"))
         } else {
             Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
         }
@@ -187,11 +254,18 @@ fn collect_removable(
     let has_fs = node.fstype.as_deref().is_some_and(|f| !f.is_empty());
 
     if (rm || is_usb_or_mmc) && (is_part || (node.children.is_none() && has_fs)) {
-        let mp = node.mountpoint.clone().or_else(|| {
-            node.mountpoints
-                .as_ref()
-                .and_then(|list| list.iter().flatten().next().cloned())
-        });
+        let mp = node
+            .mountpoint
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .or_else(|| {
+                node.mountpoints.as_ref().and_then(|list| {
+                    list.iter()
+                        .flatten()
+                        .find(|s| !s.trim().is_empty())
+                        .cloned()
+                })
+            });
         out.push(DriveInfo {
             name: node.name.clone(),
             label: node
@@ -267,6 +341,47 @@ mod tests {
         assert_eq!(
             drives[0].mountpoint.as_deref(),
             Some("/media/ankora/ANKORA_USB")
+        );
+    }
+
+    #[test]
+    fn lsblk_parser_filters_empty_mountpoints() {
+        let sample = r#"{
+            "blockdevices": [
+                {
+                    "name": "sdc1",
+                    "label": "FLASH",
+                    "size": "16G",
+                    "fstype": "vfat",
+                    "tran": "usb",
+                    "rm": true,
+                    "type": "part",
+                    "mountpoint": "   ",
+                    "mountpoints": ["", null]
+                }
+            ]
+        }"#;
+        let drives = parse_lsblk_json(sample);
+        assert_eq!(drives.len(), 1);
+        assert_eq!(drives[0].mountpoint, None);
+    }
+
+    #[test]
+    fn breadcrumbs_build_clickable_segments() {
+        let crumbs = FileManager::breadcrumbs(Path::new("/home/ankora/Belgeler"));
+        assert_eq!(crumbs.len(), 4);
+        assert_eq!(crumbs[0], ("/".to_string(), PathBuf::from("/")));
+        assert_eq!(crumbs[1], ("home".to_string(), PathBuf::from("/home")));
+        assert_eq!(
+            crumbs[2],
+            ("ankora".to_string(), PathBuf::from("/home/ankora"))
+        );
+        assert_eq!(
+            crumbs[3],
+            (
+                "Belgeler".to_string(),
+                PathBuf::from("/home/ankora/Belgeler")
+            )
         );
     }
 

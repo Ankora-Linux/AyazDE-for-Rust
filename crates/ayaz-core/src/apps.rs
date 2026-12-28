@@ -4,6 +4,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+const TERMINAL_CANDIDATES: [&str; 6] = [
+    "x-terminal-emulator",
+    "foot",
+    "xfce4-terminal",
+    "lxterminal",
+    "alacritty",
+    "xterm",
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppEntry {
     pub id: String,
@@ -50,10 +59,25 @@ impl AppLauncher {
         entries.into_values().collect()
     }
 
+    pub fn resolve_terminal_binary() -> Option<&'static str> {
+        let path_var = std::env::var_os("PATH")?;
+        for candidate in TERMINAL_CANDIDATES {
+            for dir in std::env::split_paths(&path_var) {
+                let full = dir.join(candidate);
+                if is_executable_file(&full) {
+                    return Some(candidate);
+                }
+            }
+        }
+        None
+    }
+
     pub fn launch(entry: &AppEntry) -> Result<String, String> {
         let (program, args) = parse_desktop_exec(&entry.exec)?;
         let mut cmd = if entry.terminal {
-            let mut c = Command::new("x-terminal-emulator");
+            let term = Self::resolve_terminal_binary()
+                .ok_or_else(|| "Uygun uçbirim uygulaması bulunamadı".to_string())?;
+            let mut c = Command::new(term);
             c.arg("-e").arg(&program).args(&args);
             c
         } else {
@@ -67,8 +91,26 @@ impl AppLauncher {
             .stderr(Stdio::null());
 
         cmd.spawn()
-            .map(|_| format!("{} başlatıldı.", entry.name))
+            .map(|_| format!("{} başlatıldı", entry.name))
             .map_err(|e| format!("{} başlatılamadı ({program}): {e}", entry.name))
+    }
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
     }
 }
 
@@ -220,5 +262,12 @@ Exec=helper
 NoDisplay=true
 ";
         assert!(parse_desktop_file(Path::new("/usr/share/applications/h.desktop"), sample).is_none());
+    }
+
+    #[test]
+    fn fallback_apps_are_populated() {
+        let apps = default_fallback_apps();
+        assert!(!apps.is_empty());
+        assert!(apps.iter().all(|a| !a.name.is_empty() && !a.exec.is_empty()));
     }
 }

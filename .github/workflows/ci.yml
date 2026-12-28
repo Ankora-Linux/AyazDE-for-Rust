@@ -2,7 +2,7 @@ name: AyazDE for Rust CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "feat/ui-native-rust-shell-polish"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
       - name: Depoyu indir
         uses: actions/checkout@v4
 
-      - name: Linux grafik ve Xvfb kutuphanelerini kur
+      - name: Linux grafik, font ve Xvfb kutuphanelerini kur
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
@@ -29,6 +29,8 @@ jobs:
             libxcb-xfixes0-dev \
             libfontconfig1-dev \
             libexpat1-dev \
+            fonts-dejavu-core \
+            imagemagick \
             xvfb \
             xauth
 
@@ -39,6 +41,22 @@ jobs:
 
       - name: Cargo onbellegi
         uses: Swatinem/rust-cache@v2
+
+      - name: Statik AntiSlop ve guvenlik denetimi
+        run: |
+          if grep -rnE '\bunsafe\b' crates/; then
+            echo "::error::crates/ icinde unsafe blogu bulundu!"
+            exit 1
+          fi
+          if grep -rnE 'sh["'\'']?,[[:space:]]*["'\'']-c' crates/; then
+            echo "::error::crates/ icinde kabuk yorumlayici cagrisi bulundu!"
+            exit 1
+          fi
+          if grep -rn $'\xe2\x80\x94' crates/ DESIGN.md README.md; then
+            echo "::error::Uzun cizgi (em dash) bulundu!"
+            exit 1
+          fi
+          echo "[OK] Statik AntiSlop ve guvenlik kapisi gecti."
 
       - name: Clippy denetimi (-D warnings)
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -52,6 +70,10 @@ jobs:
       - name: Ikili boyutu ve WebKit/Tauri bagimsizlik kontrolu
         run: |
           ls -lh target/release/ayaz-shell
+          if grep -Eiq '(webkit|javascriptcore|tauri)' Cargo.lock; then
+            echo "::error::Cargo.lock icinde istenmeyen WebKit/Tauri paketi bulundu!"
+            exit 1
+          fi
           if ldd target/release/ayaz-shell | grep -Ei "webkit|javascriptcore|gtk-3|gtk-4|tauri"; then
             echo "::error::ayaz-shell ikilisinde istenmeyen WebKit/GTK bagimliligi bulundu!"
             exit 1
@@ -61,23 +83,57 @@ jobs:
       - name: Cekirdek duman testi (--smoke-test)
         run: ./target/release/ayaz-shell --smoke-test
 
-      - name: Xvfb uzerinde canli GUI baslatma duman testi
+      - name: Xvfb uzerinde canli GUI ve 3 ekran goruntusu dogrulamasi
         run: |
-          set +e
-          timeout 5s xvfb-run -a -s "-screen 0 1280x760x24" ./target/release/ayaz-shell
-          code=$?
-          set -e
-          if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
-            echo "::error::ayaz-shell Xvfb altinda beklenmedik hata kodu ile kapandi: $code"
-            exit 1
-          fi
-          echo "[OK] ayaz-shell Xvfb uzerinde cokmeden calisti (cikis kodu: $code)."
+          set -euo pipefail
+          mkdir -p shots
+          Xvfb :99 -screen 0 1280x760x24 -ac &
+          XVFB_PID=$!
+          trap 'kill "$XVFB_PID" 2>/dev/null || true' EXIT
+          export DISPLAY=:99
+          export ICED_BACKEND=tiny-skia
+          sleep 1
+
+          capture_view() {
+            local out="$1"
+            shift
+            ./target/release/ayaz-shell "$@" --exit-after-ms 4500 &
+            local app_pid=$!
+            sleep 2.4
+            kill -0 "$app_pid"
+            import -display :99 -window root "$out"
+            wait "$app_pid"
+            local size colors
+            size=$(stat -c%s "$out")
+            colors=$(identify -format "%k" "$out")
+            echo "[OK] $out (${size} bayt, ${colors} benzersiz renk)"
+            if [ "$size" -le 10240 ]; then
+              echo "::error::$out cok kucuk (${size} bayt)"
+              exit 1
+            fi
+            if [ "$colors" -lt 8 ]; then
+              echo "::error::$out bos veya tek renk gorunuyor (${colors} renk)"
+              exit 1
+            fi
+          }
+
+          capture_view shots/01-dark-left-launcher.png --view launcher --theme dark --shelf left
+          capture_view shots/02-light-bottom-monitor.png --view monitor --theme light --shelf bottom
+          capture_view shots/03-dark-quick-settings.png --view files --theme dark --shelf left --quick-settings
 
       - name: Derlenen Linux ikilisini arsivle
         uses: actions/upload-artifact@v4
         with:
           name: ayaz-shell-linux-x86_64
           path: target/release/ayaz-shell
+          retention-days: 14
+
+      - name: Xvfb ekran goruntulerini arsivle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ayaz-shell-xvfb-screenshots
+          path: shots/*.png
+          if-no-files-found: error
           retention-days: 14
 
   secret-scan:
