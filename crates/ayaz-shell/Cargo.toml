@@ -1,0 +1,16 @@
+[package]
+name = "ayaz-shell"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "AyazDE pure native Rust desktop shell (iced 0.13, zero WebKitGTK/Tauri)"
+
+[features]
+default = []
+gpu = ["iced/wgpu"]
+
+[dependencies]
+ayaz-core = { path = "../ayaz-core" }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+iced = { version = "0.13", default-features = false, features = ["tiny-skia", "tokio"] }

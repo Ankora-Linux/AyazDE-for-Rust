@@ -1,0 +1,87 @@
+name: AyazDE for Rust CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-build-and-test:
+    name: Rust Derleme, Clippy, Test ve Xvfb Duman Testi
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Linux grafik ve Xvfb kutuphanelerini kur
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libfontconfig1-dev \
+            libexpat1-dev \
+            xvfb \
+            xauth
+
+      - name: Rust arac zincirini hazirla
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cargo onbellegi
+        uses: Swatinem/rust-cache@v2
+
+      - name: Clippy denetimi (-D warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Birim testleri (ayaz-core + ayaz-shell)
+        run: cargo test --workspace -- --nocapture
+
+      - name: Release derlemesi (saf Rust, WebKitGTK yok)
+        run: cargo build --release --workspace
+
+      - name: Ikili boyutu ve WebKit/Tauri bagimsizlik kontrolu
+        run: |
+          ls -lh target/release/ayaz-shell
+          if ldd target/release/ayaz-shell | grep -Ei "webkit|javascriptcore|gtk-3|gtk-4|tauri"; then
+            echo "::error::ayaz-shell ikilisinde istenmeyen WebKit/GTK bagimliligi bulundu!"
+            exit 1
+          fi
+          echo "[OK] Sifir WebKitGTK / GTK / Tauri bagimliligi dogrulandi."
+
+      - name: Cekirdek duman testi (--smoke-test)
+        run: ./target/release/ayaz-shell --smoke-test
+
+      - name: Xvfb uzerinde canli GUI baslatma duman testi
+        run: |
+          set +e
+          timeout 5s xvfb-run -a -s "-screen 0 1280x760x24" ./target/release/ayaz-shell
+          code=$?
+          set -e
+          if [ "$code" -ne 124 ] && [ "$code" -ne 0 ]; then
+            echo "::error::ayaz-shell Xvfb altinda beklenmedik hata kodu ile kapandi: $code"
+            exit 1
+          fi
+          echo "[OK] ayaz-shell Xvfb uzerinde cokmeden calisti (cikis kodu: $code)."
+
+  secret-scan:
+    name: Gizli Bilgi Taramasi
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks taramasi
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

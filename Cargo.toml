@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ayaz-core",
+    "crates/ayaz-shell",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Ankora Linux Team"]
+license = "MIT"
+repository = "https://github.com/Ankora-Linux/AyazDE-for-Rust"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
