@@ -75,7 +75,7 @@ pub fn build_theme(mode: ThemeMode) -> Theme {
         ThemeMode::Dark => "Ayaz Koyu",
         ThemeMode::Light => "Ayaz Acik",
     };
-    Theme::custom(name, palette)
+    Theme::custom(name.to_string(), palette)
 }
 
 pub fn root_bg(t: PaletteTokens) -> container::Style {
