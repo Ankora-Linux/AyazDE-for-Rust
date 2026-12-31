@@ -56,10 +56,10 @@ impl SystemController {
 
     pub fn run_power_action(action: PowerAction) -> Result<String, String> {
         let (bin, args, label) = match action {
-            PowerAction::Lock => ("loginctl", vec!["lock-session"], "Oturum kilitlendi."),
-            PowerAction::Suspend => ("systemctl", vec!["suspend"], "Sistem uykuya alınıyor."),
-            PowerAction::Reboot => ("systemctl", vec!["reboot"], "Sistem yeniden başlatılıyor."),
-            PowerAction::PowerOff => ("systemctl", vec!["poweroff"], "Sistem kapatılıyor."),
+            PowerAction::Lock => ("loginctl", vec!["lock-session"], "Oturum kilitlendi"),
+            PowerAction::Suspend => ("systemctl", vec!["suspend"], "Sistem uykuya alınıyor"),
+            PowerAction::Reboot => ("systemctl", vec!["reboot"], "Sistem yeniden başlatılıyor"),
+            PowerAction::PowerOff => ("systemctl", vec!["poweroff"], "Sistem kapatılıyor"),
         };
         let out = Command::new(bin)
             .args(&args)
@@ -70,7 +70,7 @@ impl SystemController {
         } else {
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
             Err(if err.is_empty() {
-                format!("{bin} işlem kodu ile başarısız oldu.")
+                format!("{bin} işlem kodu ile başarısız oldu")
             } else {
                 err
             })
@@ -85,7 +85,7 @@ pub fn parse_systemctl_units(raw: &str, limit: usize) -> Vec<ServiceInfo> {
         if trimmed.is_empty() {
             continue;
         }
-        let mut parts = trimmed.splitn(5, char::is_whitespace).filter(|s| !s.is_empty());
+        let mut parts = trimmed.split_whitespace();
         let Some(unit) = parts.next() else {
             continue;
         };
@@ -98,12 +98,12 @@ pub fn parse_systemctl_units(raw: &str, limit: usize) -> Vec<ServiceInfo> {
         let Some(sub) = parts.next() else {
             continue;
         };
-        let desc = parts.next().unwrap_or("").trim();
+        let desc = parts.collect::<Vec<_>>().join(" ");
         services.push(ServiceInfo {
             unit: unit.to_string(),
             active_state: active.to_string(),
             sub_state: sub.to_string(),
-            description: desc.to_string(),
+            description: desc,
         });
         if services.len() >= limit {
             break;
@@ -129,5 +129,25 @@ earlyoom.service loaded active running Early OOM Daemon
         assert_eq!(units[0].active_state, "active");
         assert_eq!(units[0].sub_state, "running");
         assert_eq!(units[0].description, "Network Manager");
+    }
+
+    #[test]
+    fn systemctl_parser_handles_multipadding_columns() {
+        let sample = "\
+  NetworkManager.service              loaded    active   running   Network Manager Daemon
+  broken-demo.service                 loaded    failed   failed    Example Broken   Service
+  systemd-logind.service              loaded    active   running   User Login Management
+";
+        let units = parse_systemctl_units(sample, 10);
+        assert_eq!(units.len(), 3);
+        assert_eq!(units[0].unit, "NetworkManager.service");
+        assert_eq!(units[0].active_state, "active");
+        assert_eq!(units[0].sub_state, "running");
+        assert_eq!(units[0].description, "Network Manager Daemon");
+        assert_eq!(units[1].unit, "broken-demo.service");
+        assert_eq!(units[1].active_state, "failed");
+        assert_eq!(units[1].sub_state, "failed");
+        assert_eq!(units[1].description, "Example Broken Service");
+        assert_eq!(units[2].unit, "systemd-logind.service");
     }
 }
