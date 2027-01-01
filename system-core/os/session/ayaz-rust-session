@@ -1,0 +1,36 @@
+#!/bin/sh
+# AyazDE for Rust oturum başlatıcı (Debian 13 + systemd + Openbox)
+# WebKitGTK, Node.js veya Tauri ortam değişkeni gerektirmez.
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/$(id -u)" ]; then
+    XDG_RUNTIME_DIR="/run/user/$(id -u)"
+    export XDG_RUNTIME_DIR
+fi
+
+if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    export DBUS_SESSION_BUS_ADDRESS
+elif command -v dbus-update-activation-environment >/dev/null 2>&1; then
+    dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_RUNTIME_DIR >/dev/null 2>&1 || true
+fi
+
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service >/dev/null 2>&1 || true
+fi
+
+if command -v openbox >/dev/null 2>&1; then
+    OB_CONF="/usr/share/ayaz-rust/openbox-rc.xml"
+    if [ -r "$OB_CONF" ]; then
+        openbox --config-file "$OB_CONF" &
+    else
+        openbox &
+    fi
+fi
+
+export ICED_BACKEND="${ICED_BACKEND:-tiny-skia}"
+
+if [ -x /usr/bin/ayaz-de-native ]; then
+    exec /usr/bin/ayaz-de-native --desktop --assets-dir /usr/share/ayaz-rust/assets "$@"
+fi
+
+echo "ayaz-de-native ikili dosyası bulunamadı" >&2
+exit 1

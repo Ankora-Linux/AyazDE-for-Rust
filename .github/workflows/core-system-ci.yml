@@ -1,0 +1,183 @@
+name: Core System CI (Pure Rust AyazDE)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  rust-core-and-xvfb-smoke:
+    name: Pure Rust Derleme, Test, Xvfb ve DEB
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: system-core
+
+      - name: Native Linux Bagimliliklari (WebKitGTK ve Node.js yok)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxcursor-dev libxi-dev libxrandr-dev libfontconfig1-dev \
+            xvfb openbox x11-utils wmctrl imagemagick shellcheck dpkg-dev libxml2-utils
+
+      - name: Orijinal Ankora Duvar Kagitlari ve PNG Logolarini Hazirla
+        run: |
+          mkdir -p system-core/assets/runtime/wallpapers
+          TMP_ANK="$(mktemp -d)"
+          git init "$TMP_ANK"
+          git -C "$TMP_ANK" remote add origin https://github.com/Ankora-Linux/Ankora.git
+          git -C "$TMP_ANK" config core.sparseCheckout true
+          cat << 'EOF' > "$TMP_ANK/.git/info/sparse-checkout"
+          src/wallpaper-arduvaz.jpg
+          src/wallpaper-arduvaz-acik.jpg
+          src/wallpaper-bakir.jpg
+          src/wallpaper-bostan.jpg
+          src/wallpaper-civata.jpg
+          src/wallpaper-mountain.jpg
+          src/logo.png
+          src/icons/linux/ankora-store.png
+          EOF
+          git -C "$TMP_ANK" fetch --depth 1 origin f22846820d9abad669945bea4136a30a44e15360
+          git -C "$TMP_ANK" checkout FETCH_HEAD
+          cp "$TMP_ANK"/src/wallpaper-*.jpg system-core/assets/runtime/wallpapers/
+          cp "$TMP_ANK/src/logo.png" system-core/assets/runtime/logo.png
+          cp "$TMP_ANK/src/icons/linux/ankora-store.png" system-core/assets/runtime/ankora-store.png
+          rm -rf "$TMP_ANK"
+          ls -lh system-core/assets/runtime system-core/assets/runtime/wallpapers
+
+      - name: Statik Temizlik, XML ve Kabuk Denetimi
+        run: |
+          ! grep -Eiq '(webkit|tauri)' system-core/Cargo.toml system-core/crates/*/Cargo.toml
+          ! grep -rn $'\xe2\x80\x94' system-core/
+          xmllint --noout system-core/os/openbox/rc.xml
+          bash -n system-core/os/packaging/build-deb-native.sh
+          sh -n system-core/os/session/ayaz-rust-session
+          sh -n system-core/os/calamares/ayaz-rust-postinstall.sh
+          shellcheck --severity=error \
+            system-core/os/packaging/build-deb-native.sh \
+            system-core/os/session/ayaz-rust-session \
+            system-core/os/calamares/ayaz-rust-postinstall.sh
+
+      - name: cargo check ve test
+        working-directory: system-core
+        run: |
+          cargo check --workspace --all-targets
+          cargo test --workspace --all-targets
+
+      - name: cargo clippy (-D warnings)
+        working-directory: system-core
+        run: cargo clippy --workspace --all-targets -- -D clippy::correctness -D clippy::suspicious -D warnings
+
+      - name: cargo-audit Kur
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: cargo-audit
+
+      - name: Bagimlilik Guvenlik Denetimi (cargo audit)
+        working-directory: system-core
+        run: cargo audit
+
+      - name: Release Derleme ve WebKit Bagimlilik Kontrolu
+        working-directory: system-core
+        run: |
+          cargo build --release --workspace
+          ! grep -Eiq '(webkit|tauri)' Cargo.lock
+          ls -lh target/release/ayaz-de-native target/release/ayaz-sys-ctl
+          ldd target/release/ayaz-de-native
+
+      - name: CLI ve Kabuk Durum Duman Testleri
+        working-directory: system-core
+        run: |
+          ./target/release/ayaz-de-native --version
+          ./target/release/ayaz-de-native --self-check
+          ./target/release/ayaz-de-native --smoke-test
+          ./target/release/ayaz-sys-ctl telemetry --json
+          ./target/release/ayaz-sys-ctl doctor --json
+          ./target/release/ayaz-sys-ctl services --json
+          ./target/release/ayaz-sys-ctl power --json
+          ./target/release/ayaz-sys-ctl faces --json
+          ./target/release/ayaz-sys-ctl updates --json
+          ./target/release/ayaz-sys-ctl ecosystem --json
+          ./target/release/ayaz-sys-ctl memory-trim
+
+      - name: Canli Xvfb + Openbox 6 Gorunum Testi ve RAM Olcumu
+        working-directory: system-core
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/xvfb-shots"
+          Xvfb :99 -screen 0 1280x720x24 -ac &
+          XVFB_PID=$!
+          export DISPLAY=:99
+          export ICED_BACKEND=tiny-skia
+          sleep 1
+          openbox --config-file os/openbox/rc.xml &
+          OB_PID=$!
+          sleep 1
+
+          capture() {
+            local name="$1"
+            shift
+            ./target/release/ayaz-de-native --desktop --size 1280x720 --assets-dir assets/runtime --exit-after-ms 5000 "$@" &
+            local app_pid=$!
+            sleep 3
+            kill -0 "$app_pid"
+            local rss_kb hwm_kb
+            rss_kb=$(awk '/^VmRSS:/ {print $2; exit}' "/proc/$app_pid/status")
+            hwm_kb=$(awk '/^VmHWM:/ {print $2; exit}' "/proc/$app_pid/status")
+            echo "SHOT=${name} VmRSS_KB=${rss_kb} VmHWM_KB=${hwm_kb}"
+            import -display :99 -window root "$GITHUB_WORKSPACE/xvfb-shots/${name}.png"
+            wait "$app_pid"
+            test -s "$GITHUB_WORKSPACE/xvfb-shots/${name}.png"
+            test "$rss_kb" -lt 153600
+          }
+
+          capture "01-arduvaz-dark-desktop" --face arduvaz --theme dark --app welcome
+          capture "02-arduvaz-light-startmenu" --face arduvaz --theme light --open-start
+          capture "03-bostan-files-qs" --face bostan --app files --open-qs
+          capture "04-civata-settings" --face civata --app settings
+          capture "05-legacy-island" --face legacy --open-island
+          capture "06-lock-screen" --face arduvaz --theme dark --open-lock
+
+          kill "$OB_PID" "$XVFB_PID" 2>/dev/null || true
+          ls -lh "$GITHUB_WORKSPACE/xvfb-shots/"
+
+      - name: DEB Paketleme ve WebKit Yoksulluk Denetimi
+        working-directory: system-core
+        run: |
+          ./os/packaging/build-deb-native.sh
+          DEB_FILE="dist/ayaz-de-rust_0.2.0_amd64.deb"
+          dpkg-deb -I "$DEB_FILE"
+          dpkg-deb -c "$DEB_FILE" | head -n 60
+          ! dpkg-deb -f "$DEB_FILE" Depends | grep -iq webkit
+
+      - name: Artifact Yukle (6 Ekran Goruntusu ve DEB)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ayaz-de-rust-core-artifacts
+          path: |
+            xvfb-shots/*.png
+            system-core/dist/ayaz-de-rust_0.2.0_amd64.deb
+          if-no-files-found: error
+
+  secret-scan:
+    name: Gizli Bilgi Denetimi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Temel Gizli Anahtar Taramasi
+        run: |
+          ! grep -rnE '(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})' system-core/ .github/workflows/core-system-ci.yml

@@ -1,0 +1,18 @@
+[Unit]
+Description=AyazDE Native Rust Desktop Shell
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+Environment=ICED_BACKEND=tiny-skia
+ExecStart=/usr/bin/ayaz-de-native
+Restart=on-failure
+RestartSec=2s
+MemoryHigh=128M
+MemoryMax=256M
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=graphical-session.target
